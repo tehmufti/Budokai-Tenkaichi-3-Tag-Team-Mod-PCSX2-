@@ -1,3 +1,27 @@
+## Version 15.0
+
+Fill your tag meter, lock on to the same opponent as a teammate and press **Charge Ki + Triangle + Left**. Your teammate can join with the same input. Try **Right** instead for a second move.
+
+- Goten and Kid Trunks can fuse mid-attack, Goku can hold an opponent in place for Piccolo's Special Beam Cannon, and Jeice and Burter have Purple Comet. Try Super Saiyan God Goku and Vegeta in BT4 for Crimson Relay. Pairs without a signature move get a different finish depending on who can fire a beam.
+- **Team Chase** lets you take turns knocking an opponent across the map. Press **Cross** when it's your turn, then **Triangle** for the team finish.
+- Tag attacks and Team Chase work online in team battles. The host sets the rules.
+- You can change the damage and cost of tag attacks or set CPU teammates to only answer your calls. You can also call for a tag attack while the opponent is taking hits. If you miss, only the caller loses their meter unless you turn on Keep Meter on a Miss.
+- Modded Training starts with a full tag meter by default.
+- **Royal Rumble** puts 8 to 30 fighters in one offline match, with up to 10 on the field at once. Pick teams or free-for-all, choose whether KOs, ring-outs or both count, and see how everyone placed at the end.
+- The new Tower preset in Fighter Gauntlet gets harder as you climb, with a boss waiting on the last floor.
+- CPU teammates can revive you on their own. You can also ask for help or send them to a downed teammate.
+- Set CPU difficulty by team, adjust starting health, turn on friendly fire or keep your target locked until they're out.
+- You can put messages under your health bar and turn off the dark sky during specials. The revival prompt shows the cost and turns red if you're short on blast stocks.
+- There's a first-time guide, a walkthrough for playing online and an optional check for updates at startup.
+- Reworked the cameras, voices and sound effects in tag attacks. Piccolo's Special Beam Cannon now plays through to the end with the dark rings around the charge. Modded Training waits for the attack or chase to finish before refilling health.
+- Fixed CPU fighters standing still during special attacks in crowded battles and a problem that could stop new fighters from entering a Royal Rumble.
+- Fixed match setup with alternate costumes, missing BT4 stage pictures and online guests being unable to revive or start a fusion.
+- Hosts can choose the input delay. You can adjust resolution and window size in the online lobby.
+
+Already playing? Download the **Updater** for your system and select your existing mod folder. Your saves and settings stay in place. For a fresh install, use the full installer.
+
+Everyone playing online needs Version 15.0.
+
 ## Version 14.7
 
 - Team Battle in Modded Modes now asks how many teams: two to five teams can fight at the same time, offline and online. Each fighter shows its team label and the winning team gets a banner.
