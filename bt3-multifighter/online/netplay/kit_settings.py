@@ -60,6 +60,19 @@ GAMEPLAY = (
     'outnumbered_preset', 'outnumbered_scope', 'outnumbered_applies_to', 'outnumbered_damage_bonus_percent',
     'outnumbered_damage_reduction_percent', 'outnumbered_recovery_speed_percent',
     'outnumbered_getup_protection_seconds', 'outnumbered_combo_breaker_hits',
+    # Tag attacks and Team Chase use the same routed pads and battle clock on every PC.
+    'tag_team_rush_enabled',
+    'tag_team_rush_damage', 'tag_team_rush_charge_seconds',
+    'tag_team_rush_shared_camera', 'tag_team_rush_keep_meter_on_miss',
+    'tag_team_rush_sacrifice_enabled', 'tag_team_rush_sacrifice_multiplier',
+    'tag_team_rush_cost', 'tag_team_rush_second_input', 'tag_team_rush_cpu_attacks',
+    'tag_team_rush_chase', 'tag_team_rush_chase_links', 'tag_team_rush_chase_meter',
+    'tag_team_rush_damage_scaling', 'tag_team_rush_damage_double_finish', 'tag_team_rush_damage_launch_and_blast',
+    'tag_team_rush_damage_double_trouble', 'tag_team_rush_damage_special_beam_cannon',
+    'tag_team_rush_damage_father_son_kamehameha', 'tag_team_rush_damage_gohan_krillin', 'tag_team_rush_damage_final_shine',
+    'tag_team_rush_damage_final_kamehameha', 'tag_team_rush_damage_father_son_galick', 'tag_team_rush_damage_accel_dance',
+    'tag_team_rush_damage_goten_trunks', 'tag_team_rush_damage_team_spirit_bomb', 'tag_team_rush_damage_purple_comet',
+    'tag_team_rush_damage_rivals', 'tag_team_rush_damage_blue_galick', 'tag_team_rush_damage_crimson_relay',
     # Beam struggles
     'beam_clash_camera', 'beam_struggle_length', 'beam_struggle_push_ahead', 'beam_struggle_cpu_power_percent',
     'beam_struggle_interference', 'beam_struggle_damage_penalty_percent', 'beam_assist_enabled',
@@ -76,14 +89,23 @@ SERVICES = {
 # host". A player who kept a clash camera another lacks could act while the other cannot see (kit 2.0 fairness rule).
 CAMERA = ('special_pause_mode', 'ultimate_cinematics', 'transformation_cinematics', 'transformation_split_view',
           'rush_cinematics', 'prevent_cinematic_recentering', 'battle_camera_distance_percent',
-          'giant_camera_distance_percent', 'beam_clash_camera', 'lockon_threat_marks')
+          'giant_camera_distance_percent', 'beam_clash_camera', 'lockon_threat_marks', 'tag_team_rush_shared_camera')
 # Only purely cosmetic things stay per PC (LOCAL below): HUD visibility, the target indicator's style, takeover hints,
 # the revive ring's look - plus the emulator's resolution and renderer.
 SERVICE_KEYS = {k: name for name, keys in SERVICES.items() for k in keys}
 FORCED = {'expanded_maps': False, 'widescreen_patch': False, 'extra_character_intros': False,
-          'tag_team_rush_enabled': False,
           'keep_preparation_diagnostics': False, 'capture_freeze_dumps': False,
-          'record_battle_diagnostics': False, 'npc_transform_overrides': {}, 'npc_transform_chance_percent': 100}
+          'record_battle_diagnostics': False, 'npc_transform_overrides': {}, 'npc_transform_chance_percent': 100,
+          # Dec 1 offline features, not online room rules yet: online keeps their defaults (today's behaviour) for
+          # everybody. Battle rules (friendly fire, health handicaps), CPU revival and its two orders (its random
+          # draws and order buttons are not lockstep-scheduled yet), the HUD/control options that are compiled into
+          # the shared match (message place, scene darkening, keep target, taunt).
+          'friendly_fire': False, 'health_player1': 1.0, 'health_player2': 1.0, 'health_player3': 1.0,
+          'health_player4': 1.0, 'health_cpu_allies': 1.0, 'health_cpu_enemies': 1.0,
+          'cpu_revive_teammates': False, 'cpu_revive_initiative': 'sometimes',
+          'revive_request_button': 'select', 'revive_send_button': 'select',
+          'hud_message_position': 'usual', 'special_darkening': True, 'lockon_keep_target': False,
+          'taunt_button': 'off'}
 FORCED_LANGUAGE = 'language'                 # the host's lobby language (text is baked into several code pages)
 NOT_APPLICABLE = (
     'version', 'native_mode_menu_enabled', 'menu_toggle_button', 'show_menu_toggle_hint',
@@ -95,10 +117,10 @@ NOT_APPLICABLE = (
     'show_hud_sparking_effects', 'hud_damage_trail_seconds', 'training_cpu_behavior', 'training_refill_health',
     'training_health_delay_seconds', 'training_refill_ki', 'training_refill_stocks', 'fast_disc_loading',
     'emulated_cpu_speed',
-    # Offline tag cinematics do not yet participate in network scheduling.
-    'tag_team_rush_damage', 'tag_team_rush_charge_seconds', 'tag_team_rush_training_full',
-    'tag_team_rush_shared_camera', 'tag_team_rush_keep_meter_on_miss',
-    'tag_team_rush_sacrifice_enabled', 'tag_team_rush_sacrifice_multiplier',
+    'tag_team_rush_training_full',
+    # launcher, Team Select (CPU levels are PINE data words there, never online), loading screen, Royal Rumble panel
+    'check_for_updates', 'cpu_level_allies', 'cpu_level_enemies', 'loading_screen_style',
+    'rumble_entry_seconds', 'rumble_min_field', 'rumble_elimination',
 )
 # Online values of not-applicable keys (none differ from the mod's defaults: the default controller check-in,
 # 'connection_order', never arms the hub's P1/P2 override; the conversion disarms that override anyway).
@@ -135,7 +157,11 @@ REVIVE, REVIVE_MAGIC = 0x070BF000, 0x52565631                  # teammate_revive
 # marker's look. Draw only (no simulation state reads it): each PC keeps its own look in its own copy.
 HUD_STYLE, HUD_STYLE_MAGIC, HUD_ALL, HUD_LOCKON = 0x07153000, 0x4E485331, 0x7F, 0x04
 # tag_team_rush CONTROL ('TAG1') and tag_rush_hud.SHOW: the tag attack meter's draw-only switch (1 shown, 0 hidden).
-# Tag attacks are forced off online today, so the word is only written once a match installs them.
+# The host installs the full meter and the large prompt renderer even if hidden on that PC.
+# Guard against the online tag receipt and renderer capability, not the previous viewer's visibility:
+# a reconnecting guest can turn both back on even after a resync from a host who hides them.
+TAG_ONLINE, TAG_ONLINE_MAGIC = 0x06D0E11C, 0x544E5431
+CHASE, CHASE_MAGIC = 0x06FAC000, 0x43485332
 TAG, TAG_MAGIC, TAG_METER_SHOW = 0x06D08000, 0x54414731, 0x06D75FF0
 LOCAL = {
     'show_friendly_healthbars': Patch(DISPLAY + 0x08, DISPLAY, DISPLAY_MAGIC, _bool),
@@ -160,8 +186,9 @@ LOCAL = {
     'show_revive_ring': Patch(REVIVE + 0x50, REVIVE, REVIVE_MAGIC, _bool),
     'lockon_target_look': Patch(HUD_STYLE + 4, HUD_STYLE, HUD_STYLE_MAGIC,
                                 lambda v: {'native': HUD_ALL, 'classic': HUD_ALL & ~HUD_LOCKON}[v]),
-    # only on when the match was built with the meter (BUILD_LOCAL), like the target marker
-    'tag_team_rush_show_meter': Patch(TAG_METER_SHOW, TAG, TAG_MAGIC, _bool, require=(TAG_METER_SHOW, 1)),
+    'tag_team_rush_show_meter': Patch(TAG_METER_SHOW, TAG, TAG_MAGIC, _bool, require=(TAG_ONLINE, TAG_ONLINE_MAGIC)),
+    'tag_team_rush_chase_large_hud': Patch(CHASE + 112, CHASE, CHASE_MAGIC, lambda v: 62 if v else 0,
+                                             require=(CHASE + 116, 10)),
     'revive_ring_opacity': Patch(REVIVE + 0x54, REVIVE, REVIVE_MAGIC, lambda v: round(float(v) * 128)),
     'revive_ring_wave_height': Patch(REVIVE + 0x58, REVIVE, REVIVE_MAGIC, float, kind='f32'),
     'revive_ring_wave_speed': Patch(REVIVE + 0x5C, REVIVE, REVIVE_MAGIC, lambda v: round(float(v) * 65536 / 30)),
@@ -173,7 +200,7 @@ BUILD_LOCAL = {'show_friendly_healthbars': True, 'show_enemy_healthbars': True, 
                'show_kill_feed': True, 'show_kill_score': True, 'lockoff_target_hud': 'show',
                'lockon_target_marker': True, 'lockon_target_style': 'both',
                'show_takeover_hints': True, 'show_takeover_confirmation': True, 'show_revive_ring': True,
-               'lockon_target_look': 'native', 'tag_team_rush_show_meter': True}
+               'lockon_target_look': 'native', 'tag_team_rush_show_meter': True, 'tag_team_rush_chase_large_hud': True}
 
 
 def classes():
@@ -202,7 +229,10 @@ FIELDS = mod_settings.ui_fields()
 
 
 def default_gameplay():
-    return {k: copy.deepcopy(mod_settings.DEFAULTS[k]) for k in GAMEPLAY if k in mod_settings.DEFAULTS}
+    values = {k: copy.deepcopy(mod_settings.DEFAULTS[k]) for k in GAMEPLAY if k in mod_settings.DEFAULTS}
+    # Match the player defaults even in a development kit, without reading the offline profile.
+    values.update(tag_team_rush_chase=True, tag_team_rush_second_input=True)
+    return values
 
 
 def default_local():

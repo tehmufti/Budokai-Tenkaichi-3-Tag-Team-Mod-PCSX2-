@@ -96,6 +96,7 @@ SEL, SWAP, BURST, VIEWER = CONTROL + 0x100, CONTROL + 0x300, CONTROL + 0xA00, CO
 END = nc.TABLE
 # layout 4: the per-fighter cameras and their programs (netplay_core VIEW_AREA)
 CAMS, CAM_LOGIC = nc.VIEW_AREA, nc.VIEW_AREA + 0x2000
+TAG_CAMERAS = CAM_LOGIC + 0x10     # ten physical fighters, selected in logic, never mutated by a local view
 SUBJ_CODE, CAMS_CODE = nc.VIEW_AREA + 0x2100, nc.VIEW_AREA + 0x2800
 CAMERA_GATE, MARKER_GATE = nc.VIEW_AREA + 0x2C00, nc.VIEW_AREA + 0x2D00
 CAM_BYTES = 1024
@@ -193,6 +194,14 @@ def sel_code(chain):
     _cfc2_r(a, 8); a.sw(8, 16, F['vu0_r'])
     _bump(a, 16, 'selections')
     a.call(CAMS_CODE)                                             # layout 4: the per-fighter cameras
+    # QUERY validates approach, live scene and tail. Run this before the local view choice so any
+    # invalidation of a stale tail happens on all PCs in exactly the same order.
+    import tag_rush_bootstrap as boot
+    import tag_rush_camera as tag
+    a.li(8, boot.ONLINE); a.lw(8, 8); a.li(9, boot.ONLINE_MAGIC); a.branch(5, 8, 9, 'return')
+    a.move(17, 0); a.li(16, TAG_CAMERAS)
+    a.label('tag_eyes'); a.move(4, 17); a.call(tag.QUERY); a.sw(2, 16)
+    a.addiu(16, 16, 4); a.addiu(17, 17, 1); a.addiu(8, 0, nc.SLOTS); a.branch(5, 17, 8, 'tag_eyes')
     a.label('return')
     _ld(a, 2, 0x18); _ld(a, 3, 0x20)
     for i, r in enumerate((16, 17, 31)):
@@ -289,6 +298,14 @@ def swap_code():
     a.branch(4, 8, 0, 'target_ready')
     a.label('cinematic'); a.move(20, 19)
     a.label('target_ready')
+    # A private tag camera belongs to the two partners and their target (or the room when shared).
+    # The native GP_CINEMATIC pointer alone cannot identify these shots.
+    import tag_rush_bootstrap as boot
+    a.li(8, boot.ONLINE); a.lw(8, 8); a.li(9, boot.ONLINE_MAGIC); a.branch(5, 8, 9, 'view_ready')
+    a.call(boot.HUD_SUBJECT); a.i(11, 9, 2, nc.SLOTS); a.branch(4, 9, 0, 'view_ready')
+    a.r(0, 9, 0, 2, 2); a.li(8, TAG_CAMERAS); a.r(0x21, 8, 8, 9); a.lw(8, 8)
+    a.branch(4, 8, 0, 'view_ready'); a.move(20, 8)
+    a.label('view_ready')
     a.li(8, follow.LEADER_CONTROL); a.lw(21, 8, 12); a.sw(22, 8, 12)          # s5: the viewed side, for this render
     a.sw(22, 16, F['lent'])                                      # and for 207FB0's viewed-fighter tie-break (VIEWER)
     a.lw(8, 29, OWN_SUBJECT); a.sw(8, 16, F['subject'])          # layout 4: the lock-on arrow's seat (MARKER)

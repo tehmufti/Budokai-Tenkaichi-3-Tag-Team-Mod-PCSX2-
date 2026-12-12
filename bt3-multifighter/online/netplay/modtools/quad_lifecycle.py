@@ -42,7 +42,7 @@ def frame(previous):
     a.lw(9,8,24);a.r(0x2B,10,9,17);a.branch(4,10,0,'unfused')
     a.lw(10,8,28);a.branch(4,22,9,'fused_view');a.branch(5,22,10,'unfused')
     a.label('fused_view');a.move(24,9);a.jump('publish')
-    a.label('unfused');a.li(8,feed.CONTROL+spec.DEAD);a.r(0,9,0,22,2);a.r(0x2D,8,8,9);a.lw(8,8)
+    a.label('unfused');a.branch(1,22,0,'watch');a.li(8,feed.CONTROL+spec.DEAD);a.r(0,9,0,22,2);a.r(0x2D,8,8,9);a.lw(8,8)
     a.branch(5,8,0,'watch');a.sw(0,19,F['held']);a.sw(0,19,F['watching'])
     a.move(24,22);a.jump('publish')
     a.label('watch');a.lw(23,19,F['watching']);a.addiu(8,0,1);a.sw(8,19,F['watching'])

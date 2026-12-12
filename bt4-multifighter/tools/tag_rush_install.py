@@ -42,9 +42,18 @@ import tag_rush_blue_native as blue
 META, META_SIZE, META_MAGIC = 0x06D0F000, 0x800, 0x54494E31
 CACHE_ROOT = ROOT/'.cache'/'tag-rush'
 CACHE_VERSION = 3
+# Largest pose cache file read back (a sanity bound, not a format limit). The plan pack's blocks are stored as hex:
+# with every tag plan active the file is ~4.8 MB on BT4 and ~3.9 MB on BT3 (Dec 9); a bound below that refused
+# every file the preparation itself had written, so the disc was read and the pack rebuilt on every launch.
+POSE_CACHE_LIMIT = 16*1024*1024
 SPECIAL_BASE, SPECIAL_DATA_END, SPECIAL_END = 0x06E60000, 0x06E7B000, 0x06E80000
+import tag_plan_engine as plan_engine
+import tag_plan_realbomb as realbomb
+import tag_plans
+try:import tag_fx_verbs as fx_verbs          # the effect verbs a plan's cues call; optional
+except ImportError:fx_verbs=None
 FULL_NELSON_BASE, FULL_NELSON_END = 0x06E80000, 0x06E90000
-NETPLAY_CONTROL, NETPLAY_MAGIC = 0x07B01000, 0x4E504631
+NETPLAY_CONTROL, NETPLAY_MAGIC = 0x07B01000, 0x4E504331
 PLAYTEST_ENV, PLAYTEST_ROOT_ENV = 'TAGTEAM_TAG_RUSH_PLAYTEST', 'TAGTEAM_TAG_RUSH_ROOT'
 
 
@@ -80,6 +89,8 @@ def _identity(iso):
         dependency=asset_source.with_name(name)
         try:sources[name]=hashlib.sha256(dependency.read_bytes()).hexdigest()
         except FileNotFoundError:sources[name]=None
+    # Plan-driven variants: the switch, every active plan file and the plan modules.
+    sources['tag_plans']=tag_plans.signature()
     source_hash=hashlib.sha256(_json(sources)).hexdigest()
     record=dict(path=os.path.normcase(str(path)),size=stat.st_size,mtime=stat.st_mtime_ns,
                 adapter=ADAPTER,source=source_hash,version=CACHE_VERSION)
@@ -96,12 +107,15 @@ def _asset_plan(payload):
     plan=copy.deepcopy(payload);blocks=[]
     for block in plan['blocks']:
         p=block['address'];data=bytes.fromhex(block['data_hex'])
-        if type(p) is not int or p%16 or not data or not (assets.BASE<=p<p+len(data)<=assets.END or SPECIAL_BASE<=p<p+len(data)<=SPECIAL_DATA_END or special_beam.RESOURCE<=p<p+len(data)<=special_beam.END or blue.DATA<=p<p+len(data)<=blue.END):
+        if type(p) is not int or p%16 or not data or not (assets.BASE<=p<p+len(data)<=assets.END or SPECIAL_BASE<=p<p+len(data)<=SPECIAL_DATA_END or special_beam.RESOURCE<=p<p+len(data)<=special_beam.END or blue.DATA<=p<p+len(data)<=blue.END
+                                                          or any(lo<=p<p+len(data)<=hi for lo,hi in plan_engine.RANGES)):
             raise ValueError('Invalid cached tag animation block')
         blocks.append((p,data))
     blocks.sort()
     if any(p+len(b)>q for (p,b),(q,_) in zip(blocks,blocks[1:])):raise ValueError('Overlapping cached tag animations')
-    for entry in plan['variants'].values():
+    import tag_rush_choreography as choreography
+    for name,entry in plan['variants'].items():
+        if name in choreography.PLAN_ONLY and entry['count']==0:continue      # a plan-only variant switched off
         if not assets.BASE<=entry['address']<assets.END or not 1<=entry['count']<=16:
             raise ValueError('Invalid cached tag animation descriptor')
     plan['blocks']=blocks
@@ -174,7 +188,7 @@ def cached_assets(iso):
     """One bounded, checksummed pose pack per ISO/version; no memory dumps."""
     path,identity,key=_identity(iso);cache=CACHE_ROOT/(key+'.json')
     try:
-        if cache.stat().st_size>4*1024*1024:raise ValueError('Tag pose cache is too large')
+        if cache.stat().st_size>POSE_CACHE_LIMIT:raise ValueError('Tag pose cache is too large')
         record=json.loads(cache.read_text(encoding='utf-8'));payload=record['payload']
         if record['identity']!=identity or record['sha256']!=hashlib.sha256(_json(payload)).hexdigest():
             raise ValueError('Tag pose cache changed')
@@ -432,7 +446,9 @@ def _control(manager,count,options,training,scene_plan,admission_words):
     import tag_rush_shots as shots
     result=bytearray(tag.control_bytes(manager,count,options,training=training,ready=False))
     words=dict(scene_plan.get('control_words',{}))
-    if any(offset not in (tag.C['scene_table'],*range(0x80,0xA4,4),shots.TABLE_OFFSET,shots.MAGIC_OFFSET,0xAC,0xB0,0xB8,0xBC,0xC0,0xC4,0xC8,0xCC) for offset in words):
+    import tag_rush_scene as scene
+    if any(offset not in (tag.C['scene_table'],*range(0x80,0xA4,4),shots.TABLE_OFFSET,shots.MAGIC_OFFSET,0xAC,0xB0,0xB8,0xBC,0xC0,0xC4,0xC8,0xCC,
+                          *range(scene.PLAN_ROWS_OFFSET,scene.PLAN_ROWS_END,4)) for offset in words):
         raise ValueError('Director tried to publish a reserved tag control field')
     words.update(admission_words)
     for offset,value in words.items():
@@ -640,9 +656,17 @@ def review_playtest_assets(pack,iso=None):
             if struct.unpack('<16I',read(row['address']+i*64,64))!=expected:
                 raise ValueError('Tag attack phase descriptor changed')
     staging=b''.join(struct.pack('<4f',*row) for name in names
-                    for row in (((0.,0.,0.,0.),)*len(assets.timeline(name)) if name==special.NAME else
-                                blue.placements(name,assets.NATIVE_STAGING) if name in blue.NAMES else
-                                assets.NATIVE_STAGING[:4]+((0.,0.,0.,0.),)*(len(assets.timeline(name))-4)))
+                    for row in assets.native_placements(name,assets.timeline(name)))
+    # Plan-driven variants: the whole pack (tables, donor clips, bind models) is rebuilt from the plan
+    # files and the disc and must match byte for byte, as must its description.
+    reviewed_plans=tag_plans.build(iso,{int(k):v for k,v in pack['donor_models'].items()})
+    if reviewed_plans is None:
+        if pack.get('plan_asset') is not None:raise ValueError('Unexpected tag attack plan pack')
+    else:
+        for base,data in reviewed_plans['blocks']:
+            if read(base,len(data))!=data:raise ValueError('Tag attack plan pack changed')
+        if _json({k:v for k,v in reviewed_plans.items() if k!='blocks'})!=_json(pack.get('plan_asset')):
+            raise ValueError('Tag attack plan description changed')
     if read(pack['staging_address'],len(staging))!=staging:raise ValueError('Tag attack staging changed')
     choreography_info=pack.get('choreography_asset') or {}
     stage_table=choreography_info.get('table_address')
@@ -668,7 +692,9 @@ def review_playtest_assets(pack,iso=None):
         raise ValueError('Tag attack impact/audio cues are incomplete')
     import tag_rush_damage
     schedules=tag_rush_damage.schedules(pack)
-    if set(schedules)!=set(names) or not all(schedules.values()):
+    import tag_rush_choreography as choreography
+    if set(schedules)!=set(names) or not all(rows for name,rows in schedules.items()
+                                             if name not in choreography.PLAN_ONLY or pack['variants'][name]['phases']):
         raise ValueError('Tag attack damage contacts are incomplete')
 
 
@@ -680,7 +706,7 @@ def build_offline(ram,settings,source='<prepared>',training=False,iso=None,onlin
     reason=tag_rush_availability.preparation_reason(options,'teams',ROOT,adapter=ADAPTER,online=online)
     if reason:return _not_usable(reason,source)
     if len(ram)==0x8000000:
-        if _u(ram,NETPLAY_CONTROL)==NETPLAY_MAGIC and _u(ram,NETPLAY_CONTROL+4):
+        if _u(ram,NETPLAY_CONTROL) in (NETPLAY_MAGIC,0x4E504631) and _u(ram,NETPLAY_CONTROL+4):
             return _not_usable('Tag-team rush is unavailable online.',source)
         if _u(ram,modes.CONTROL+12)==modes.FFA and not modes.squad_feature('tag_attacks'):
             return _not_usable('Tag-team rush requires teammates.',source)
@@ -733,7 +759,7 @@ def build_memory(ram,settings,source='<prepared>',training=False,iso=None,online
     if not options['tag_team_rush_enabled']:return _not_usable('Tag team rush is disabled.',source)
     if online:return _not_usable('Tag-team rush is unavailable online.',source)
     if len(ram)!=0x8000000:raise ValueError('Tag rush requires a full captured match')
-    if _u(ram,NETPLAY_CONTROL)==NETPLAY_MAGIC and _u(ram,NETPLAY_CONTROL+4):
+    if _u(ram,NETPLAY_CONTROL) in (NETPLAY_MAGIC,0x4E504631) and _u(ram,NETPLAY_CONTROL+4):
         return _not_usable('Tag-team rush is unavailable online.',source)
     if not enable_scene:return _not_usable('The tag cinematic director has not been enabled.',source)
     if iso is None:return _not_usable('Choose the game ISO before preparing tag-rush animations.',source)
@@ -787,16 +813,32 @@ def build_memory(ram,settings,source='<prepared>',training=False,iso=None,online
     for p,data in ((feed.DAMAGE,feed.damage_code()),(inactive.ENTRY,inactive.code())):
         if ram[p:p+len(data)]!=data:raise ValueError('Prepare a new match to install the tag-rush safety hooks')
     existing=_u(ram,tag.CONTROL)==tag.MAGIC
-    config={k:v for k,v in options.items() if k.startswith('tag_team_rush_')}
+    import tag_options
+    # The tag attack options join the hash only when not at their defaults (a default match keeps today's record).
+    config={k:v for k,v in options.items() if k.startswith('tag_team_rush_') and k not in tag_options.KEYS and k!=tag.CPU_KEY}
+    config.update(tag.cpu_config_items(options))
+    # CPU Tag Attacks: only 'on' installs the CPU decision hooks (CPUs start tag attacks); off also stops CPU accepts.
+    cpu_calls=tag.cpu_calls(options)
+    config.update(tag_options.config_items(options))
+    opt_hooks=tag_options.hooks(options)
     config['training']=bool(training)
     config['reviewed_assets']=reviewed
     configuration=hashlib.sha256(_json(config)).hexdigest()
     for address,native,patched in cpu_tags.hooks():
-        if ram[address:address+len(native)]!=(patched if existing else native):
+        if ram[address:address+len(native)]!=(patched if existing and cpu_calls else native):
             raise ValueError('Native tag CPU decision hook changed; prepare a new match')
+    for address,native,patched in (fx_verbs.hooks() if fx_verbs is not None else ()):
+        if ram[address:address+len(native)]!=(patched if existing else native):
+            raise ValueError('Native aura update hook changed; prepare a new match')
+    if not existing and (any(ram[plan_engine.BASE:plan_engine.END]) or any(ram[plan_engine.CODE2:plan_engine.END2]) or any(any(ram[lo:hi]) for lo,hi in plan_engine.RANGES[2:])):
+        raise ValueError('Tag attack plan reservation is occupied')
+    if not existing and fx_verbs is not None and any(ram[fx_verbs.BASE:fx_verbs.END]):
+        raise ValueError('Tag attack effect reservation is occupied')
     address,native,patched=blue.aura_size_hook()
     if ram[address:address+len(native)]!=(patched if existing else native):
         raise ValueError('Native paired-attack aura size selector changed; prepare a new match')
+    if not existing and any(ram[tag_options.BASE:tag_options.END]):
+        raise ValueError('Tag attack options reservation is occupied')
     if not existing and any(ram[cpu_tags.BASE:cpu_tags.END]):
         raise ValueError('Tag CPU decision reservation is occupied')
     if not existing and any(ram[pose_profiles.BASE:pose_profiles.END]):
@@ -856,11 +898,14 @@ def build_memory(ram,settings,source='<prepared>',training=False,iso=None,online
             (tag.BUFFER_TARGET,tag.eligible_code(tag.BUFFER_TARGET,victim=True,buffered=True)),
             (tag.INPUT_BUFFERS,bytes(tag.INPUT_BUFFERS_END-tag.INPUT_BUFFERS)),
             (tag.BUFFER_INPUT,tag.buffer_input_code()),(tag.INPUT_GATE,tag.gate_code(tag.INPUT_GATE,allow_manager_pause=True)),
-            (tag.INPUT,tag.input_code()),(tag.TICK,tag.tick_code()),*scene_plan['blocks'],
+            (tag.INPUT,tag.input_code(opt_hooks)),(tag.TICK,tag.tick_code(opt_hooks,cpu_accept=tag.cpu_answers(options))),*scene_plan['blocks'],
             *pack['blocks'],admission_data,*camera.pieces(),*captions.pieces(options),*safety.pieces(original),
             *bootstrap.pieces(manager,count,beam_audio=reviewed),*active_pause.pieces(),
-            (launch.CONTACT_OLD,native_contact),*cpu_tags.pieces()]
+            (launch.CONTACT_OLD,native_contact),*cpu_tags.pieces(opt_hooks)]
+    # With every option at its default the reservation still holds the call retry and the refusal line (2c).
+    static.extend(tag_options.pieces(manager,count,options,fx_ready=fx_verbs is not None))
     if pose_plan is not None:static.extend(pose_profiles.pieces(pose_plan)[len(pose_profiles.pieces()):])
+    if fx_verbs is not None:static.extend(fx_verbs.pieces())
     if reviewed:static.extend(beam_audio.pieces(iso,manager,address=pack.get('blue_pair',{}).get('beam_audio_address',beam_audio.DATA)))
     # STATE is runtime data; neither a repeated install nor new HUD composition
     # should clear the finisher latch or scene ownership.
@@ -869,11 +914,22 @@ def build_memory(ram,settings,source='<prepared>',training=False,iso=None,online
              (captions.SHOW,captions.SHOW+4),
              *scene_plan.get('mutable_ranges',[]),*_beam_mutable(pack)]
     if reviewed:mutable.append((beam_audio.STATE+8,beam_audio.STATE+64))
+    if fx_verbs is not None:mutable.append((fx_verbs.STATE,fx_verbs.STATE_END))
     beam_mutable=_special_beam_mutable(pack)
     mutable.extend(beam_mutable)
-    immutable=list(_immutable_parts(static,mutable,beam_mutable))
+    mutable.extend(tag_options.mutable_ranges())
+    mutable.append((realbomb.STATE,realbomb.END))
+    # The plan player's and the effect verbs' runtime state live in their own reservations.
+    foreign=list(beam_mutable)+[(plan_engine.STATE,plan_engine.STATE+plan_engine.STATE_SIZE),
+                                (plan_engine.PAIR_SWITCH,plan_engine.PAIR_ROWS),(realbomb.STATE,realbomb.END)]
+    if fx_verbs is not None:foreign.append((fx_verbs.STATE,fx_verbs.STATE_END))
+    foreign.extend(tag_options.mutable_ranges())
+    immutable=list(_immutable_parts(static,mutable,foreign))
     for p,b in static:
-        if not (tag.BASE<=p<p+len(b)<=tag.END or cpu_tags.BASE<=p<p+len(b)<=cpu_tags.END or pose_profiles.BASE<=p<p+len(b)<=pose_profiles.END or SPECIAL_BASE<=p<p+len(b)<=SPECIAL_END or FULL_NELSON_BASE<=p<p+len(b)<=FULL_NELSON_END or special_beam.BASE<=p<p+len(b)<=special_beam.END or blue.BASE<=p<p+len(b)<=blue.END):
+        if not (tag.BASE<=p<p+len(b)<=tag.END or cpu_tags.BASE<=p<p+len(b)<=cpu_tags.END or pose_profiles.BASE<=p<p+len(b)<=pose_profiles.END or SPECIAL_BASE<=p<p+len(b)<=SPECIAL_END or FULL_NELSON_BASE<=p<p+len(b)<=FULL_NELSON_END or special_beam.BASE<=p<p+len(b)<=special_beam.END or blue.BASE<=p<p+len(b)<=blue.END
+                or plan_engine.BASE<=p<p+len(b)<=plan_engine.END or plan_engine.CODE2<=p<p+len(b)<=plan_engine.END2 or any(lo<=p<p+len(b)<=hi for lo,hi in plan_engine.RANGES)
+                or tag_options.BASE<=p<p+len(b)<=tag_options.END
+                or (fx_verbs is not None and fx_verbs.BASE<=p<p+len(b)<=fx_verbs.END)):
             raise ValueError('Tag-rush program escaped its reservation')
     spans=sorted((p,p+len(b)) for p,b in static)+[(META,META+META_SIZE),(tag.CONTROL,tag.CONTROL+0x400)]
     spans.sort()
@@ -901,7 +957,8 @@ def build_memory(ram,settings,source='<prepared>',training=False,iso=None,online
             (recovery.HOOK,recovery.INSTALLED_HOOK),(audio_queue.HOOK,audio_queue.INSTALLED_HOOK),
             (launch.CONTACT_HOOK,launch.CONTACT_PATCH),(launch.RETARGET_HOOK,launch.RETARGET_PATCH),
             (launch.COMMIT_HOOK,launch.COMMIT_PATCH)]
-    parts.extend((address,patched) for address,_,patched in cpu_tags.hooks())
+    if cpu_calls:parts.extend((address,patched) for address,_,patched in cpu_tags.hooks())
+    if fx_verbs is not None:parts.extend((address,patched) for address,_,patched in fx_verbs.hooks())
     parts.append((blue.aura_size_hook()[0],blue.aura_size_hook()[2]))
     if reviewed:parts.append((beam_audio.HOOK,beam_audio.INSTALLED_HOOK))
     # The installed hooks remain inert until the guest bootstrap initializes

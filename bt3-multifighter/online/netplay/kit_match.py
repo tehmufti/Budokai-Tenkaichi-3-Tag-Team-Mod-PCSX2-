@@ -101,15 +101,154 @@ def _validate_control_words(words, expected):
 
 
 def squad_rows(spec):
-    """The extra hash rows of a match with three to five teams (netplay_state_hash.squad_rows); [] for every
-    other match, whose table stays what it was."""
-    if not (spec or {}).get('team_count'):
-        return []
+    """The extra hash rows of a match: three to five teams add their team table (netplay_state_hash.squad_rows);
+    any team match with revive on adds teammate revive's control and the ten fighters' rows (two teams included:
+    every PC must agree on who is channelling, the progress and the recovery); a two-team Team Battle with fusion
+    on adds the online fusion's control and rows. Tag rules add the shared director and fighter state."""
+    spec = spec or {}
     import netplay_state_hash as nh
-    rows = list(nh.squad_rows())
-    if revive_on(spec):                              # teammate revive: its control and the ten fighters' rows
+    rows = list(nh.squad_rows()) if spec.get('team_count') else []
+    if (spec.get('team_count') or spec.get('mode') == 'teams') and revive_on(spec):
         rows += list(nh.revive_rows())
+    import netplay_fusion
+    if netplay_fusion.wanted(spec) and netplay_fusion.supported():
+        rows += netplay_fusion.hash_rows()
+    if team_tags(spec):
+        rows += tag_rows(spec)
     return rows
+
+
+def team_tags(spec):
+    # A 1v1 uses the free-for-all engine. Three to five teams also use that engine but do have a team table.
+    if not spec or spec.get('type', 'versus') != 'versus' or spec.get('mode') != 'teams':
+        return False
+    if not spec.get('teams'):
+        return False
+    if spec.get('team_count'):
+        if sum(map(len, spec['teams'])) <= spec['team_count']:
+            return False                         # one fighter per team
+    elif max(map(len, spec['teams'])) < 2:
+        return False
+    import kit_settings
+    return bool(kit_settings.gameplay_expand(spec.get('gameplay')).get('tag_team_rush_enabled'))
+
+
+def tag_rows(spec):
+    '''Only simulation state. Exclude the chosen view, meter visibility, prompt layout, draw buffers and audio.'''
+    import netplay_state_hash as nh
+    import kit_settings
+    import tag_team_rush as tag
+    import tag_rush_approach as approach
+    import tag_rush_bootstrap as boot
+    import tag_options as opts
+    import tag_chase as chase
+    import netplay_core as nc
+
+    def direct(start, words, name):
+        return nh.DIRECT, 6, start, 0, words, name
+
+    rows = [direct(boot.STATE, 8, 'tag readiness'),
+            direct(tag.CONTROL, tag.C['end_site'] // 4, 'tag roles, consent, timing and damage'),
+            direct(tag.METERS, nc.SLOTS * tag.METER_STRIDE // 4, 'tag charge and invitations'),
+            direct(tag.INPUT_BUFFERS, nc.SLOTS * tag.INPUT_BUFFER_STRIDE // 4, 'buffered tag requests'),
+            direct(approach.STATE, approach.S['sound_pending'] // 4, 'rush contact'),
+            direct(tag.MEMBERS_SAVE, 8, 'tag scene clock and phase'),
+            direct(opts.CONTROL + opts.C['rng'], 11, 'tag choice and pending costs'),
+            direct(opts.ROWS, nc.SLOTS * opts.ROW_STRIDE // 4, 'tag inputs and retry latches')]
+    if kit_settings.gameplay_expand(spec.get('gameplay')).get(chase.KEY):
+        rows += [direct(chase.CH + chase.S_BASE, 29, 'chase partners, turn, timing and finisher'),
+                 direct(chase.CH + chase.PREV, nc.SLOTS, 'chase launch edges')]
+    return rows
+
+
+def admit_team_tags(ram, spec):
+    '''Arm only the current host-built payload. Never install into a running match or accept a stale selector.'''
+    import kit_settings
+    u = lambda address: struct.unpack_from('<I', ram, address)[0]
+    if not team_tags(spec):
+        if u(kit_settings.TAG) == kit_settings.TAG_MAGIC:
+            raise ValueError('Unexpected tag attack state in a match without tag attacks')
+        return []
+    import tag_team_rush as tag
+    import tag_rush_bootstrap as boot
+    import tag_rush_camera as camera
+    import tag_rush_cpu as cpu
+    import tag_rush_hud as hud
+    import tag_chase as chase
+    import tag_options as opts
+    from fresh_team_combat import MODE
+    import netplay_hud
+    import viewport_hud
+    import netplay_core as nc
+    rules = kit_settings.match_settings(spec.get('gameplay'), spec.get('services'), None)
+    count, manager = u(MODE + 4), u(MODE + 8)
+    expected = tag.control_bytes(manager, count, rules)
+    if (boot.ONLINE, boot.ONLINE_MAGIC, netplay_hud.SUBJECT, netplay_hud.CONTROL, netplay_hud.MAGIC) != (
+            kit_settings.TAG_ONLINE, kit_settings.TAG_ONLINE_MAGIC, boot.HUD_SUBJECT, boot.HUD_CONTROL, boot.HUD_MAGIC):
+        raise ValueError('Tag online layout changed')
+    if (nc.CONTROL, nc.MAGIC, nc.LOCKSTEP, nc.LAYOUT, nc.F['mode'], nc.F['layout'], nc.F['options'], nc.OPT_SEATS) != (
+            boot.NETPLAY_CONTROL, boot.NETPLAY_MAGIC, 2, 4, 8, 0x74, 0xF8, 16):
+        raise ValueError('Tag input routing changed')
+    for field in ('magic', 'manager', 'count', 'enabled', 'shared', 'damage', 'charge_ticks', 'training',
+                  'keep_meter_on_miss', 'sacrifice_enabled', 'sacrifice_multiplier'):
+        off = tag.C[field]
+        if u(tag.CONTROL + off) != struct.unpack_from('<I', expected, off)[0]:
+            raise ValueError('The tag attack setup does not match the room (' + field + ')')
+    if (u(boot.STATE), u(boot.STATE+4), u(boot.STATE+8), u(boot.ONLINE)) != (boot.MAGIC, manager, count, 0):
+        raise ValueError('Unexpected tag bootstrap state')
+    if u(viewport_hud.CONTROL) != viewport_hud.MAGIC or u(hud.SHOW) != 1:
+        raise ValueError('The tag attack HUD is missing')
+    if u(opts.CONTROL) != opts.MAGIC or u(opts.CONTROL + opts.C['second']) != int(rules[opts.SECOND_KEY]):
+        raise ValueError('The tag attack controls do not match the room')
+    for p, native, enabled in cpu.hooks():
+        data = enabled if tag.cpu_calls(rules) else native
+        if ram[p:p+len(data)] != data:
+            raise ValueError('The CPU tag rule does not match the room')
+    if (u(chase.CH) == chase.MAGIC) != chase.on(rules):
+        raise ValueError('The Team Chase rule does not match the room')
+    if chase.on(rules) and ram[chase.CH:chase.CH+chase.S_BASE] != chase.record_bytes(rules)[:chase.S_BASE]:
+        raise ValueError('The Team Chase settings do not match the room')
+    for address, data in ((camera.QUERY, camera.query_code()), (boot.CODE, boot.code(beam_audio=True))):
+        if ram[address:address+len(data)] != data:
+            raise ValueError('The prepared tag programs are out of date')
+    return [(boot.ONLINE, struct.pack('<I', boot.ONLINE_MAGIC))] + retire_tag_packet(ram)
+
+
+def retire_tag_packet(ram):
+    '''Reclaim only acknowledged staging bytes in the future netplay area.
+
+    A tag animation pack can take over 3 MiB. The final transaction's temporary
+    before/after images then extend into the future lockstep area. These are
+    copies. The installed plans live elsewhere. Verify the transport and the
+    exact packet layout before clearing that slice of the private checkpoint.
+    '''
+    import native_preparation as prep
+    import netplay_core as core
+    start, end = core.BASE, core.END
+    if not any(ram[start:end]):
+        return []
+    def bad():
+        raise ValueError('The online reservation is not an acknowledged tag preparation packet')
+    if not prep.PACKET <= start < end <= prep.PACKET + prep.CAPACITY or not prep.captured_transport(ram):
+        bad()
+    magic, req, ack, status, hold, quiet, manager, count, size, last = struct.unpack_from('<10I', ram, prep.CONTROL)
+    if (magic not in (0, prep.MAGIC) or not req or req != ack or status != 1 or
+            not 0 < count <= prep.MAX_BLOCKS or last != count-1 or
+            not end-prep.PACKET <= size <= prep.CAPACITY):
+        bad()
+    offset = count * prep.RECORD_SIZE
+    for i in range(count):
+        dst, length, before, after = struct.unpack_from('<4I', ram, prep.PACKET+i*prep.RECORD_SIZE)
+        if (length == 0 or not 0x30000 <= dst < dst+length <= prep.PACKET or
+                before != ((offset+3) & ~3) or after != ((before+length+3) & ~3) or after+length > size):
+            bad()
+        offset = after + length
+        if prep.PACKET+before < end and start < prep.PACKET+offset:
+            if ram[dst:dst+length] != ram[prep.PACKET+after:prep.PACKET+offset]:
+                bad()
+    if offset != size:
+        bad()
+    return [(start, bytes(end-start))]
 
 
 def revive_on(spec):
@@ -203,6 +342,7 @@ def build_netplay(base, out, mask, spec=None, *, prefix_blocks=None, source_ram=
     ram = read_ram(base) if source_ram is None else source_ram
     original = ram
     prefix_manifest = None
+    prefix_blocks = list(prefix_blocks or ()) + admit_team_tags(ram, spec)
     if prefix_blocks:
         prefix_manifest = dict(serial=patch_state.SERIAL, crc=patch_state.CRC,
             blocks=[dict(address=a, expected_hex=bytes(ram[a:a + len(data)]).hex(),
@@ -213,6 +353,9 @@ def build_netplay(base, out, mask, spec=None, *, prefix_blocks=None, source_ram=
     view_blocks = nv.build_memory(ram)['blocks']
     from netplay_finish import blocks as finish_blocks
     extra = finish_blocks(ram, spec, view_blocks) if spec is not None else []
+    import netplay_fusion
+    # the online team fusion: after netplay_core (its PAD goes in front of netplay_core's RESOLVE)
+    extra += netplay_fusion.blocks(ram, spec, manifest['blocks'], view_blocks + extra) if spec is not None else []
     manifest['blocks'] = view_blocks + extra + manifest['blocks']
     if prefix_manifest is not None:
         manifest, built, expected_ram_sha = _combined_manifest(original, prefix_manifest, ram, manifest,

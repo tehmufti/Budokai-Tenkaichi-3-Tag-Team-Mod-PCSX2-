@@ -120,7 +120,8 @@ def begin_code():
     a.label('done');tag.restore(a,2);a.jr();data=a.finish();assert BEGIN+len(data)<=TICK;return data
 
 
-def tick_code():
+def tick_code(opts=None):
+    """opts (tag_options.hooks): with a cost, START through opts START_PAY (both pay the extra cost on contact)."""
     import tag_rush_safety as safety
     import tag_rush_scene as scene
     import tag_rush_launch as launch
@@ -162,7 +163,7 @@ def tick_code():
     # Finish original rush cleanup while its borrowed parameters still exist.
     a.move(4,0);a.call(CANCEL)
     for r,p in ((4,ROWS),(5,ROWS+STRIDE),(6,ROWS+2*STRIDE)):a.li(8,p);a.lw(r,8,R['index'])
-    a.call(tag.START);a.branch(4,2,0,'failed_start')
+    a.call(opts['START_PAY'] if opts and opts['cost'] else tag.START);a.branch(4,2,0,'failed_start')
     # All three captured identities and the cinematic preflight succeeded.
     # Spend both participant meters now, never the victim or a bystander.
     for row in (ROWS,ROWS+STRIDE):
@@ -269,7 +270,7 @@ def start_sound_code():
     a.label('done');tag.restore(a);a.jr();data=a.finish();assert START_SOUND+len(data)<=STATE;return data
 
 
-def pieces():
+def pieces(opts=None):
     import tag_rush_launch as launch
-    return [(BEGIN,begin_code()),(TICK,tick_code()),(CANCEL,cancel_code()),
+    return [(BEGIN,begin_code()),(TICK,tick_code(opts)),(CANCEL,cancel_code()),
             (START_SOUND,start_sound_code()),(STATE,bytes(END-STATE))]+launch.pieces()

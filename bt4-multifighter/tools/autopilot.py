@@ -571,6 +571,8 @@ class Autopilot:
         self.battle_mode, self.humans = 'teams', 1
         self.assignment=None
         self.squads=None        # Team Battle with three to five teams: its layout (battle_mode_policy.Squads)
+        self.rumble_setup = None
+        self.rumble_summary = None
         self.menu_checkpoints = None
         self.tournament = None           # tag_tournament.Controller (the Modded Modes pager owns it)
         self.tournament_match = None     # the Tag Team Tournament match being prepared or played
@@ -622,6 +624,8 @@ class Autopilot:
             # Fighter Gauntlet: its setup panel uses the same check-in hub; its lines go to this log.
             self.mode_menu.gauntlet.panel.hub=getattr(self,'controller_hub',None)
             self.mode_menu.gauntlet.log=log
+            self.mode_menu.rumble.panel.hub=getattr(self,'controller_hub',None)
+            self.mode_menu.rumble.log=log
 
     def checkpoints(self):
         if self.menu_checkpoints is None:
@@ -829,6 +833,14 @@ class Autopilot:
                 menu_input.seats='private' if self.humans>=3 else 'extras'
                 self.attach_menu_input(menu_input,(scene.manager,scene.object),obs)
             else:menu_input.close();self.menu_input_failed=None
+        if scene is not None and scene.kind=='character_select' and not online:
+            # CPU level per side (battle_rules): empty per-CPU level rows take the side's level (data words only).
+            try:
+                import battle_rules
+                with PineClient(timeout=5) as p:
+                    written=battle_rules.service_select(p,None)       # the saved file (in-game saves included)
+                if written:log(f'CPU levels for Team Select: {written}')
+            except (OSError,RuntimeError,ValueError) as error:log(f'CPU levels not set: {error}')
         stock_main=bool(scene is not None and getattr(scene,'kind',None)=='main' and getattr(scene,'ready',False))
         def capture(capture_scene=None):
             if not(self.menu_checkpoint and obs.clean and obs.status=='running'):return
@@ -887,6 +899,13 @@ class Autopilot:
                 self.battle_mode,self.humans=selected['mode'],selected['humans']
                 self.assignment=selected.get('assignment')
                 self.squads=selected.get('squads')
+                rumble_ctrl = getattr(getattr(self, 'mode_menu', None), 'rumble', None)
+                if rumble_ctrl is not None and rumble_ctrl.pending and rumble_ctrl.setup is not None:
+                    self.rumble_setup = rumble_ctrl.setup
+                    self.rumble_summary = None
+                elif selected['mode'] != 'rumble':
+                    self.rumble_setup = None
+                    self.rumble_summary = None
                 self.report(selection_line(selected),obs)
                 hub=getattr(self,'controller_hub',None)
                 if hub is not None:
@@ -1086,6 +1105,13 @@ class Autopilot:
         """keep_cover: the in-game cover up now (the Tag Team Tournament's) is carried into the loaded menu state
         (carry_cover: its first frame draws it) and stays up afterwards."""
         from runtime_owner import EmulatorClosed
+        reopen_rumble = False
+        rumble_setup = getattr(self, 'rumble_setup', None)
+        if destination == 'character_select' and rumble_setup is not None:
+            import rumble_mode
+            if rumble_mode.caps_for(rumble_setup) == (0, 0):
+                destination = 'main'
+                reopen_rumble = True
         facts = dict(facts or {}, destination=destination)
         checkpoints = self.checkpoints()
         if not keep_cover:
@@ -1133,8 +1159,18 @@ class Autopilot:
             try:
                 with PineClient(timeout=5) as p:
                     if getattr(self.mode_menu,'native',False):
-                        if destination=='main' and getattr(self.mode_menu,'custom_match',False):
-                            page={'teams':1,'ffa':2,'coop':1,'training':4,'training_coop':4}[self.battle_mode]
+                        if reopen_rumble:
+                            self.mode_menu.reset(p, return_page=0)
+                            self.mode_menu.rumble.queue_reopen(rumble_setup)
+                        elif destination == 'character_select' and rumble_setup is not None:
+                            self.mode_menu.reset(p)
+                            self.mode_menu.rumble.rearm_select(p, rumble_setup)
+                        elif destination == 'main' and rumble_setup is not None:
+                            self.mode_menu.reset(p, return_page=0)
+                            self.mode_menu.rumble.cancel_quiet()
+                            self.rumble_setup = None; self.rumble_summary = None
+                        elif destination=='main' and getattr(self.mode_menu,'custom_match',False):
+                            page={'teams':1,'ffa':2,'coop':1,'training':4,'training_coop':4}.get(self.battle_mode, 0)
                             self.mode_menu.reset(p,return_page=page)
                         else:self.mode_menu.reset(p)
                     else:
@@ -1267,12 +1303,40 @@ class Autopilot:
         self.report(say(SAY_RETURN_FAILED.get(destination, SAY_RETURN_FAILED['main']),
                         error=str(error).rstrip('.')), level='error')
 
+    def _rumble_summary(self):
+        if getattr(self, 'rumble_summary', None) is not None:
+            return self.rumble_summary
+        import rumble_mode
+        summary = rumble_mode.active_summary()
+        if summary is not None:
+            self.rumble_summary = summary
+        return summary
+
     def loading_mode(self):
-        """The loading screen's layout: three to five teams are drawn on the free-for-all grid, in team colours."""
+        """The loading screen's layout: Royal Rumble or three to five teams or base modes."""
+        if self._rumble_summary() is not None or getattr(self, 'rumble_setup', None) is not None:
+            return 'rumble'
         return 'ffa' if self.battle_mode=='teams' and getattr(self,'squads',None) is not None else self.battle_mode
 
     def set_loading_teams(self, characters):
         if self.presentation is None or not hasattr(self.presentation, 'set_teams'): return
+        summary = self._rumble_summary()
+        if summary is not None:
+            if summary['variant'] == 'teams':
+                t0 = [dict(character_id=e['character'], player=(e['human'] + 1) if e['human'] is not None else 0, team=0)
+                      for e in summary['entrants'] if e['team'] == 0]
+                t1 = [dict(character_id=e['character'], player=(e['human'] + 1) if e['human'] is not None else 0, team=1)
+                      for e in summary['entrants'] if e['team'] == 1]
+                payload = []
+                if t0: payload.append(dict(side=0, rumble=summary, fighters=t0))
+                if t1: payload.append(dict(side=1, fighters=t1))
+                if not payload: payload = [dict(side=0, rumble=summary, fighters=[dict(character_id=e['character']) for e in summary['entrants']])]
+            else:
+                all_f = [dict(character_id=e['character'], player=(e['human'] + 1) if e['human'] is not None else 0)
+                         for e in summary['entrants']]
+                payload = [dict(side=0, rumble=summary, fighters=all_f)]
+            self.presentation.set_teams(payload)
+            return
         assignment,label=self.assignment,lambda n:n
         match=getattr(self,'tournament_match',None) if getattr(getattr(self,'tournament',None),'armed',False) else None
         order=(match or {}).get('order')
@@ -1805,7 +1869,15 @@ class Autopilot:
                 if self.reload_worker is None or capture!=self.reload_capture or rewound:
                     try:
                         import gauntlet_mode
-                        if gauntlet_mode.guest_active(p):
+                        import rumble_mode
+                        if rumble_mode.guest_active(p):
+                            # Royal Rumble: the gauntlet's worker, and the rumble's own entrant service.
+                            import gauntlet_reload
+                            worker=gauntlet_reload.GauntletWorker(progress=log,cell_auxiliary=True)
+                            self.gauntlet_service=None
+                            if getattr(self,'rumble_service',None) is None or capture!=self.reload_capture:
+                                self.rumble_service=rumble_mode.Service(log=log)
+                        elif gauntlet_mode.guest_active(p):
                             # Fighter Gauntlet: the same serial worker, plus its unheld enemy-slot loads.
                             import gauntlet_reload
                             worker=gauntlet_reload.GauntletWorker(progress=log,cell_auxiliary=True)
@@ -1814,6 +1886,7 @@ class Autopilot:
                         else:
                             worker=extra_reload_worker.Worker(progress=log,cell_auxiliary=True)
                             self.gauntlet_service=None
+                            self.rumble_service=None
                         worker.attach(p)
                         self.reload_worker=worker
                         self.body_worker=fighter_updates.attach_body(p,progress=log)
@@ -1827,6 +1900,9 @@ class Autopilot:
                 if getattr(self,'gauntlet_service',None) is not None:
                     # Fighter Gauntlet: the next waves stream into the free enemy slots while the match runs.
                     self.gauntlet_service.tick(p,self.reload_worker)
+                if getattr(self,'rumble_service',None) is not None:
+                    # Royal Rumble: the next entrants stream into free slots while the match runs.
+                    self.rumble_service.tick(p,self.reload_worker)
                 trainer_bridge.service(p,extra=self.reload_worker,body=self.body_worker,fusion=self.fusion_worker)
                 if self.reload_worker.failure:
                     raise RuntimeError(self.reload_worker.failure)

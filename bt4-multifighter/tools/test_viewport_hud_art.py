@@ -21,7 +21,14 @@ import test_viewport_hud as old
 
 
 @functools.lru_cache(maxsize=1)
-def source():return read_ram(ROOT/'analysis/prepared-states/20260916-133409-07e8572a/19-playable-team.p2s')
+def source():
+    # This test needs resident portraits from a prepared BT4 team match.
+    # A current local capture can replace the original archived fixture.
+    import os
+    from pathlib import Path
+    source = Path(os.environ.get('TTM_TEST_BT4_TEAM_STATE',
+                  ROOT/'analysis/prepared-states/20260916-133409-07e8572a/19-playable-team.p2s'))
+    return read_ram(source)
 
 
 class Cpu(old.Cpu):

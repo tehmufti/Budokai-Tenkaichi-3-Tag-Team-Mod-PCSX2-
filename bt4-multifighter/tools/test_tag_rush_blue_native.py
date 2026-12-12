@@ -38,6 +38,16 @@ class BluePairTests(unittest.TestCase):
         c.w(tag.CONTROL+tag.C['variant'],0);run(c,effects.BALL_GROW)
         self.assertEqual(struct.unpack('<f',c.read(body+1420,4))[0],1.)
 
+    def test_paired_beam_uses_moderated_scale_under_a_plan(self):
+        from test_tag_rush_effects import machine as effects_machine
+        import tag_rush_effects as effects
+        import tag_plan_engine as engine
+        c=effects_machine();body=0x3700000;c.r[4]=body
+        c.w(engine.STATE,engine.MAGIC)
+        for variant,wanted in((5,effects.PAIRED_PLAN_SCALE),(6,effects.PAIRED_PLAN_SCALE),(0,1.)):
+            c.w(tag.CONTROL+tag.C['variant'],variant);run(c,effects.BALL_GROW)
+            self.assertAlmostEqual(struct.unpack('<f',c.read(body+1420,4))[0],wanted,places=5)
+
     def test_successful_galick_release_keeps_aim_but_cancel_and_other_pairs_keep_original(self):
         import tag_rush_safety as safety
         for variant,cancel in ((6,0),(6,1),(5,0)):
@@ -246,3 +256,18 @@ class BluePairTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+# These tests are about the scenes the game plays without plans (the old phases, the native special pair, the
+# installer's records of them): the module selects that build itself and restores the environment afterwards, so a
+# plain run of the suite (plans active) checks the same thing.
+import os as _plans_os
+from unittest import mock as _plans_mock
+_PLANS_OFF = _plans_mock.patch.dict(_plans_os.environ, {'TAGTEAM_TAG_PLANS': 'none'})
+
+
+def setUpModule():
+    _PLANS_OFF.start()
+
+
+def tearDownModule():
+    _PLANS_OFF.stop()

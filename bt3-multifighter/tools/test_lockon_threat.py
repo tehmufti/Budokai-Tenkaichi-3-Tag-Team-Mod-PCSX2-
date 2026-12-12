@@ -1068,7 +1068,7 @@ class SettingsTests(unittest.TestCase):
         import localization
         groups = dict(mod_settings.GROUPS); fields = mod_settings.ui_fields()
         self.assertEqual(groups['Controls'].index('lockon_attacker_switch'), 8)
-        self.assertEqual(groups['HUD'][-2:], ('lockon_threat_marks', 'tag_team_rush_show_meter'))
+        self.assertEqual(groups['HUD'][-3:], ('lockon_threat_marks', 'tag_team_rush_show_meter', 'hud_message_position'))
         self.assertEqual([fields[k][5] for k in threat.KEYS], ['Switch to your attacker', 'Enemies targeting you'])
         self.assertEqual([localization.tr(fields[k][5], {'language': 'es'}) for k in threat.KEYS],
                          ['Cambiar a quien te ataca', 'Enemigos que te fijan'])

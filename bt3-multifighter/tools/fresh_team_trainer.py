@@ -306,7 +306,7 @@ def actor_config(ram, mode, selection=None, battle_mode='teams', humans=1, assig
 
 def final_team_manifest(ram, activation, source, play_intro=False, pause_others=True, pause_mode=None, present_mask=None,
                         settings=None, battle_mode='teams', humans=1, assignment=None, mission=None, gauntlet=None,
-                        squads=None):
+                        squads=None, rumble=None):
     """Compose all playability guards before exposing the first ready frame.
 
     squads (battle_mode_policy.Squads): three to five teams on the free-for-all engine. The caller composes inside
@@ -389,9 +389,13 @@ def final_team_manifest(ram, activation, source, play_intro=False, pause_others=
         # co-op NPCs get the same decisions here: damage memory, distance and
         # opportunity scoring, commitments and anti-dogpile, restricted to
         # actual enemies. Human targets stay manual in every mode.
-        builders.append(lambda r: ffa_targeting.build_memory(r, source=source, battle_mode=battle_mode))
+        import cpu_revive
+        builders.append(lambda r: ffa_targeting.build_memory(r, source=source, battle_mode=battle_mode,
+                                                             helpers=cpu_revive.enabled(preferences)))
     builders.append(lambda r: coop_controller.build_memory(r, source=source))
-    builders.append(lambda r: multi_contact.build_memory(r, source=source))
+    # Friendly fire (battle_rules): the contact predicate admits teammates; free-for-all has none.
+    builders.append(lambda r: multi_contact.build_memory(r, source=source,
+        friendly=preferences['friendly_fire'] and (battle_mode!='ffa' or squads is not None)))
     builders.append(lambda r: cinematic_policy.build_memory(r, source=source,
         ultimate=preferences[mod_settings.ULTIMATE_KEY], transformation=preferences[mod_settings.TRANSFORMATION_KEY],
         transformation_view=preferences[mod_settings.TRANSFORM_VIEW_KEY]))
@@ -479,7 +483,8 @@ def final_team_manifest(ram, activation, source, play_intro=False, pause_others=
     builders.append(lambda r: lockon_select.build_memory(r,settings=preferences,source=source))
     if mission is not None:
         import story_runtime
-        if training or battle_mode != 'teams':
+        # A Royal Rumble may run a free-for-all on its story mission (rumble_mode.is_rumble).
+        if training or (battle_mode != 'teams' and not (battle_mode == 'ffa' and rumble is not None)):
             raise ValueError('Custom missions use Modded Team Battle, not training or free-for-all')
         if (any(f.get('transformations') for f in mission['fighters']) or any(p['transform_chance'] < 100 for p in mission.get('cpu_profiles',{}).values()) or
                 any(a['type']=='transform' for e in mission['events'] for a in e['actions'])):
@@ -489,16 +494,32 @@ def final_team_manifest(ram, activation, source, play_intro=False, pause_others=
             # Fighter Gauntlet: its waves run on the story runtime just installed (hooks chained after it).
             import gauntlet_runtime
             builders.append(lambda r: gauntlet_runtime.build_memory(r,run=gauntlet,source=source))
+        if rumble is not None:
+            # Royal Rumble: entrants arrive on the story runtime just installed (the gauntlet's machinery).
+            import rumble_runtime
+            builders.append(lambda r: rumble_runtime.build_memory(r,rumble,source=source,settings=preferences))
     # Wraps those entries, the damage accumulator and the overhead-bar call again, so it is the last builder.
     import lockon_threat
     builders.append(lambda r: lockon_threat.build_memory(r,settings=preferences,source=source))
     import revive_targeting
     builders.append(lambda r: revive_targeting.build_memory(r,settings=preferences,source=source))
+    # CPU teammates revive (after revival, its targeting and the dynamic targeting: their helper variants), and the
+    # health handicap of the battle rules (data only). Both add nothing with their defaults.
+    import cpu_revive, battle_rules
+    builders.append(lambda r: cpu_revive.build_memory(r,settings=preferences,source=source))
+    builders.append(lambda r: battle_rules.build_memory(r,settings=preferences,seats=seats,battle_mode=battle_mode,
+        present=present_mask,squads=squads,mission=mission,source=source))
     import fusion_buffs
     builders.append(lambda r: fusion_buffs.build_memory(r,settings=preferences,source=source))
     # The optional native HUD style re-points the classic draw calls installed above, so it is the last builder.
     import native_hud_style
     builders.append(lambda r: native_hud_style.build_memory(r,settings=preferences,source=source))
+    # Mod messages under the health bar re-point the kit's own text entries, so they follow it.
+    import hud_message_place
+    builders.append(lambda r: hud_message_place.build_memory(r,settings=preferences,source=source))
+    # The darkening of the scene during special attacks (one setting for everyone; on installs nothing).
+    import stage_darkening
+    builders.append(lambda r: stage_darkening.build_memory(r,settings=preferences,source=source))
     import localization
     localization.pin_battle(preferences)
     with localization.using(preferences):
@@ -882,7 +903,9 @@ class Session:
             print(f'Capturing a fresh idle team match with up to {battle_mode_policy.TEAM_CAPACITY} fighters per side. You may start with the game paused.', flush=True)
         ram = self.snapshot('original-selected-match', require_running=False)
         import story_missions
-        mission=story_missions.armed() if self.battle_mode == 'teams' else None
+        mission=story_missions.armed() if self.battle_mode in ('teams','ffa') else None
+        import rumble_mode
+        if self.battle_mode=='ffa' and not rumble_mode.is_rumble(mission):mission=None
         minimum_members=2 if mission is not None or battle_mode_policy.prepare_singleton(self.battle_mode,self.humans) else 1
         selection = capture(ram,minimum_members=minimum_members)
         if mission is not None:
@@ -893,6 +916,10 @@ class Session:
         if gauntlet is not None:
             # A gauntlet match: ring-outs never decide it and downed teammates can be revived.
             self.settings=mod_settings.validate_settings(gauntlet_mode.settings_for(self.settings))
+        rumble=rumble_mode.armed(mission) if gauntlet is None else None
+        if rumble is not None:
+            # A Royal Rumble: ring-outs follow its elimination rule.
+            self.settings=mod_settings.validate_settings(rumble_mode.settings_for(self.settings,rumble))
         # Host work every preparation repeats runs while the guest loads the fighters (warm_preparation).
         warm_preparation(self.settings, self.battle_mode)
         if self.squads is None and (self.battle_mode in ('coop','training_coop') or self.humans>=3 or self.assignment is not None):
@@ -956,7 +983,7 @@ class Session:
         final = final_team_manifest(ram, activation, self.source, play_intro=self.play_intro,
             pause_mode=self.settings[mod_settings.MODE_KEY], present_mask=selection['participation_mask'],
             settings=self.settings, battle_mode=self.battle_mode, humans=self.humans,assignment=self.assignment,mission=mission,
-            gauntlet=gauntlet, squads=self.squads)
+            gauntlet=gauntlet, squads=self.squads, rumble=rumble)
         self.install(final, 'complete-team')
         if mission is not None:
             write_json(self.run/'mission.json',mission)
@@ -995,6 +1022,9 @@ class Session:
         if gauntlet is not None:
             write_json(self.run/'gauntlet.json',gauntlet)
             gauntlet_mode.consumed()
+        if rumble is not None:
+            write_json(self.run/'rumble.json',rumble)
+            rumble_mode.consumed()
         if mission is not None:
             try:story_missions.consumed(mission)
             except (OSError,ValueError,KeyError) as error:

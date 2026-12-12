@@ -420,7 +420,17 @@ def post_key(pid, key, down, desktop=None):
     return DesktopThread.run(desktop, _post_key, pid, desktop, vk, scan, extended, down)
 
 
-def _place(pid, desktop, width_share, height_share):
+def window_rect(area_width, area_height, width_share=0.75, height_share=0.85, size=None):
+    """(width, height) of the game window in a work area: the automatic 4:3 size (most of the screen height), or the
+    chosen `size` (width, height), never larger than the work area."""
+    if size:
+        return min(int(size[0]), area_width), min(int(size[1]), area_height)
+    height = int(area_height * height_share)
+    width = min(int(area_width * width_share), height * 4 // 3)
+    return width, min(height, width * 3 // 4 + 40)
+
+
+def _place(pid, desktop, width_share, height_share, size=None):
     area = wt.RECT()
     user32.SystemParametersInfoW(0x30, 0, ctypes.byref(area), 0)    # SPI_GETWORKAREA (primary screen)
     tops = [w for w in _windows_of(pid, desktop) if w[2]]
@@ -428,9 +438,7 @@ def _place(pid, desktop, width_share, height_share):
         return None
     hwnd = tops[0][0]
     aw, ah = area.right - area.left, area.bottom - area.top
-    height = int(ah * height_share)
-    width = min(int(aw * width_share), height * 4 // 3)
-    height = min(height, width * 3 // 4 + 40)
+    width, height = window_rect(aw, ah, width_share, height_share, size)
     x, y = area.left + (aw - width) // 2, area.top + (ah - height) // 2
     user32.ShowWindow(hwnd, 9)                                        # SW_RESTORE
     user32.SetWindowPos(hwnd, 0, x, y, width, height, 0x0004 | 0x0010)
@@ -439,11 +447,11 @@ def _place(pid, desktop, width_share, height_share):
     return (r.left, r.top, r.right, r.bottom)
 
 
-def place_window(pid, desktop=None, width_share=0.75, height_share=0.85):
-    """Centre the game window on the primary screen at a 4:3 size (most of the screen height)."""
+def place_window(pid, desktop=None, width_share=0.75, height_share=0.85, size=None):
+    """Centre the game window on the primary screen at a 4:3 size (most of the screen height), or at `size`."""
     if not WINDOWS:
         return None
-    return DesktopThread.run(desktop, _place, pid, desktop, width_share, height_share)
+    return DesktopThread.run(desktop, _place, pid, desktop, width_share, height_share, size)
 
 
 _console_handlers = []

@@ -200,7 +200,7 @@ def install_memory(ram,source='<captured-ready>',enabled=False,forms=False):
     return capture
 
 
-def candidate(ram,statuses=(1,),specific=None):
+def candidate(ram,statuses=(1,),specific=None,*,costumes=True):
     """Read a complete, still-current pending row; claim requires later quiet."""
     # A new costume/form transaction must not freeze the arena's native effect
     # clock or borrow its loader. Already-claimed form commits must still finish
@@ -230,6 +230,7 @@ def candidate(ram,statuses=(1,),specific=None):
         if status not in statuses or not generation:continue
         is_form=values[14]==1;action=values[15] if is_form else 11
         if values[14] not in (0,1) or (is_form and action not in range(236,243)):continue
+        if not costumes and not is_form and statuses==(1,) and specific is None:continue
         if statuses==(1,) and short(is_form,physical):continue
         if not (0x100000<=actor<=0x8000000-0x1600 and 0x100000<=model<=0x8000000-0x1670 and mid<12):continue
         if (u(ram,runner.core.POINTERS+4*physical)!=actor or u(ram,actor)!=physical or
@@ -616,6 +617,9 @@ class Worker:
     def poll(self,p):
         with policy.building_for(self.capacity),lazy_ram.patched():return self._poll(p)
 
+    def _new_candidate(self,ram):
+        return candidate(ram)
+
     def _poll(self,p):
         if not self.active or self.failure:return False
         if self.form_job is not None:
@@ -637,7 +641,7 @@ class Worker:
             self.waiting=None;self.pending_forms={};return False
         if not pending_hint(p,rows):return self._stalled(p,rows)
         if self.clock()<self.retry_at:return self._stalled(p,rows)
-        ram=self._snapshot(p);job=candidate(ram)
+        ram=self._snapshot(p);job=self._new_candidate(ram)
         if job is None:
             forms=any(struct.unpack_from('<2I',rows,i*requests.STRIDE+4)[0]==1 and
                       struct.unpack_from('<I',rows,i*requests.STRIDE+56)[0]==1 for i in range(requests.ROWS))

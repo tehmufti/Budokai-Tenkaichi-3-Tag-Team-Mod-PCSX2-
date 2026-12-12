@@ -184,9 +184,15 @@ def create_code(previous, rows, actors, manager, pool, existing_model_ids, grow=
             else: a.li(9, expected)
             a.branch(5, 8, 9, 'error172')
         a.sw(21, 19, 84); a.move(4, 19); a.call(A(0x24DB28))
+        # A model without eyes or a mouth (BT4 Hirudegarn's second costume) gets no face element: native 24DB28
+        # leaves +5732 null for it, exactly as for a leader with that costume. The private face node then stays
+        # unused in the native free list (the same rule as extra_reload_aux_stage's 'fx_valid').
         for model_field, descriptor_field in ((5736, 48), (5732, 52)):
-            a.lw(8, 19, model_field); a.lw(9, 17, descriptor_field)
+            a.lw(8, 19, model_field)
+            if model_field == 5732: a.branch(4, 8, 0, tag + 'face_ok')
+            a.lw(9, 17, descriptor_field)
             a.branch(5, 8, 9, 'error173')
+        a.label(tag + 'face_ok')
         a.li(8, ACTOR_OFF); a.r(0x21, 20, 18, 8); a.sw(20, 17, 28)
         a.li(21, row['source_actor']); a.addiu(22, 21, 0x1600)
         a.move(10, 21); a.move(11, 20)

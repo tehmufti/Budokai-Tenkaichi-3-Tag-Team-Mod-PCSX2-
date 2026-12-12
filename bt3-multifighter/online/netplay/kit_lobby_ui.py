@@ -1168,6 +1168,7 @@ class App:
         self.host_button = actions.add(self.button(actions, self.T('s1.host'), self.do_host, kind='primary', big=True))
         self.join_button = actions.add(self.button(actions, self.T('s1.join'), self.do_join, kind='secondary',
                                                    big=True))
+        actions.add(self.button(actions, self.T('s1.help'), self.show_online_help, kind='secondary'))
         self.room_name_var = tk.StringVar(value=cfg.get('room_name') or '')
         self.directory_var = tk.StringVar(value=cfg.get('directory') or '')
         self.listed_var = None
@@ -1334,8 +1335,11 @@ class App:
                             delay=tk.StringVar(master=self.root, value=str(cfg.get('delay') or '')),
                             renderer=tk.StringVar(master=self.root, value=cfg.get('renderer') or 'default'),
                             pad=tk.StringVar(master=self.root),
-                            fullscreen=tk.BooleanVar(master=self.root, value=bool(cfg.get('fullscreen'))))
+                            fullscreen=tk.BooleanVar(master=self.root, value=bool(cfg.get('fullscreen'))),
+                            resolution=tk.StringVar(master=self.root), window_size=tk.StringVar(master=self.root))
             self.adv_pad = cfg.get('pad') or 'SDL-0'
+            self.adv_display = dict(resolution=cfg.get('resolution') or 'default',
+                                    window_size=cfg.get('window_size') or 'default')
         pads = ['SDL-0', 'SDL-1', 'keyboard']
         self.pad_names = {self.T('adv.pad.' + p): p for p in pads}
         self.adv['pad'].set(self.T('adv.pad.' + self.adv_pad))
@@ -1350,15 +1354,30 @@ class App:
         ttk.Combobox(grid, textvariable=self.adv['renderer'], state='readonly', width=1,
                      values=['default', 'auto', 'd3d11', 'd3d12', 'vulkan', 'opengl', 'software']).grid(
             row=2, column=1, sticky='ew', padx=px(8), pady=px(2))
+        # Per PC (kit_text.RESOLUTIONS / WINDOW_SIZES): applied when this PC's game window opens next.
+        self.display_names = {}
+        for row, field, values in ((3, 'resolution', kit_text.RESOLUTIONS),
+                                   (4, 'window_size', kit_text.WINDOW_SIZES)):
+            names = {self.T(f'adv.{"window" if field == "window_size" else field}.{v}'): v for v in values}
+            self.display_names[field] = names
+            current = self.adv_display.get(field, 'default')
+            self.adv[field].set(next((n for n, v in names.items() if v == current), next(iter(names))))
+            wrap_label(tk.Label(grid, text=self.T('adv.window' if field == 'window_size' else 'adv.resolution'),
+                                bg=th.PANEL, fg=th.INK, font=font(9))).grid(row=row, column=0, sticky='ew',
+                                                                             padx=px(12), pady=px(3))
+            box = ttk.Combobox(grid, textvariable=self.adv[field], state='readonly', width=1, values=list(names))
+            box.grid(row=row, column=1, sticky='ew', padx=px(8), pady=px(2))
+            box.bind('<<ComboboxSelected>>', lambda _, f=field: self.adv_display.__setitem__(
+                f, self.display_names[f].get(self.adv[f].get(), 'default')))
         ttk.Checkbutton(grid, text=self.T('adv.fullscreen'), variable=self.adv['fullscreen']).grid(
-            row=4, column=0, columnspan=2, sticky='w', padx=px(12), pady=px(3))
+            row=5, column=0, columnspan=2, sticky='w', padx=px(12), pady=px(3))
         wrap_label(tk.Label(grid, text=self.T('adv.local'), bg=th.PANEL, fg=th.DIM,
-                            font=font(8))).grid(row=5, column=0, columnspan=2, sticky='ew', padx=px(12))
+                            font=font(8))).grid(row=6, column=0, columnspan=2, sticky='ew', padx=px(12))
         if not SERVER_BROWSER_VISIBLE:
             wrap_label(tk.Label(grid, text=self.T('browser.password'), bg=th.PANEL, fg=th.INK,
-                                font=font(9))).grid(row=6, column=0, sticky='ew', padx=px(12), pady=(px(3), px(10)))
+                                font=font(9))).grid(row=7, column=0, sticky='ew', padx=px(12), pady=(px(3), px(10)))
             ttk.Entry(grid, textvariable=self.password_var, show='*', width=1).grid(
-                row=6, column=1, sticky='ew', padx=px(8), pady=(px(2), px(10)))
+                row=7, column=1, sticky='ew', padx=px(8), pady=(px(2), px(10)))
 
     def draw_inputs(self, parent):
         row=tk.Frame(parent,bg=th.PANEL)
@@ -1416,6 +1435,8 @@ class App:
             fields['renderer'] = self.adv['renderer'].get()
             fields['pad'] = self.pad_names.get(self.adv['pad'].get(), 'SDL-0')
             fields['fullscreen'] = bool(self.adv['fullscreen'].get())
+            fields['resolution'] = self.adv_display.get('resolution', 'default')
+            fields['window_size'] = self.adv_display.get('window_size', 'default')
         if fields:
             self.send('setup', **fields)
         return fields
@@ -1490,6 +1511,53 @@ class App:
             pass
         entry.focus_set()
         entry.selection_range(0, 'end')
+
+    def online_help_sections(self):
+        """The mod's "How to play online" walkthrough (this installation's game/tools/player_guide.py, the same text
+        Mod Settings shows), or None outside an installation."""
+        if kit_paths.INSTALL_ROOT is None:
+            return None
+        source = kit_paths.INSTALL_ROOT / 'game' / 'tools' / 'player_guide.py'
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location('ttm_player_guide', source)
+            guide = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(guide)
+            suffix = '.cmd' if os.name == 'nt' else '.sh'
+            names = {'play': 'Play' + suffix, 'mod_settings': 'Mod settings' + suffix,
+                     'play_online': 'Play online' + suffix}
+            return guide.online_sections(self.lang, names)
+        except Exception:  # noqa: BLE001 - the README below says the same
+            return None
+
+    def show_online_help(self):
+        sections = self.online_help_sections()
+        if sections is None:
+            readme = kit_paths.KIT / ('LEAME - Jugar en linea.txt' if self.lang == 'es' else 'README - Play online.txt')
+            try:
+                sections = [('', [readme.read_text(encoding='utf-8')])]
+            except OSError:
+                sections = [('', [str(readme)])]
+        self.close_dialog()
+        win = self.toplevel(self.T('s1.help'))
+        self.dialog = win
+        win.geometry(f'{px(720)}x{px(560)}')
+        frame = tk.Frame(win, bg=th.PANEL)
+        frame.pack(fill='both', expand=True, padx=px(10), pady=px(10))
+        text = tk.Text(frame, wrap='word', bg=th.PANEL, fg=th.INK, font=font(10), relief='flat', padx=px(12),
+                       pady=px(8))
+        bar = ttk.Scrollbar(frame, orient='vertical', command=text.yview)
+        text.configure(yscrollcommand=bar.set)
+        bar.pack(side='right', fill='y')
+        text.pack(side='left', fill='both', expand=True)
+        text.tag_configure('heading', font=heading(11), foreground=th.GOLD, spacing1=px(8), spacing3=px(3))
+        for title, paragraphs in sections:
+            if title:
+                text.insert('end', title + '\n', 'heading')
+            for paragraph in paragraphs:
+                text.insert('end', paragraph + '\n')
+        text.configure(state='disabled')
+        self.button(win, self.T('help.close'), self.close_dialog).pack(anchor='e', padx=px(10), pady=(0, px(10)))
 
     def open_browser(self):
         if not SERVER_BROWSER_VISIBLE:
@@ -1765,7 +1833,7 @@ class App:
             line = self.T('lobby.connected', name=self.name_of(1) or host.get('name') or '') + \
                 (f' · {host.get("rtt_ms")} ms' if host.get('rtt_ms') is not None else '')
             if d:
-                line += f' · {self.T("adv.delay").split(" (")[0]} {d}'
+                line += f' · {self.T("room.delay")} {d}'
         self.set_head_line(line)
         members, match = self.members(), self.match()
         identity = [self.me(), self.is_host(), self.lang]
@@ -2068,8 +2136,9 @@ class App:
                         lambda v: self.native_changed('time', {b: a for a, b in kit_text.TIME_LABELS.items()}[v]),
                         name='time')
         r += 1
-        self.rule_combo(grid, r, 'rule.com', list(kit_text.COM_LABELS), kit_text.COM_LABELS[2], host,
-                        lambda v: self.native_changed('com', kit_text.COM_LABELS.index(v)), name='com')
+        levels = kit_text.com_labels(kit_paths.ADAPTER, self.lang)
+        self.rule_combo(grid, r, 'rule.com', list(levels), levels[2], host,
+                        lambda v: self.native_changed('com', levels.index(v)), name='com')
         r += 1
         refs = list(kit_text.REFEREES[self.lang])
         self.rule_combo(grid, r, 'rule.referee', refs, refs[2], host,
@@ -2083,6 +2152,15 @@ class App:
         self.rule_combo(grid, r, 'room.load_policy', policies, policies[0], host,
                         lambda v: self.send('load_policy', drop=v == policies[1]), name='policy')
         self.rule_widgets['policy'].values = policies
+        r += 1
+        delays = kit_text.delay_choices(self.lang)
+        self.rule_combo(grid, r, 'room.delay', [label for label, _ in delays], delays[0][0], host,
+                        lambda v: self.send('input_delay', value=dict(delays).get(v, 'auto')), name='delay')
+        self.rule_widgets['delay'].values = delays
+        self.delay_label = wrap_label(tk.Label(self.rules_box, text='', bg=th.PANEL, fg=th.INK, font=font(8)))
+        self.delay_label.pack(fill='x', padx=px(10), pady=(px(4), 0))
+        wrap_label(tk.Label(self.rules_box, text=self.T('room.delay_note'), bg=th.PANEL, fg=th.DIM,
+                            font=font(8))).pack(fill='x', padx=px(10), pady=(px(2), 0))
         wrap_label(tk.Label(self.rules_box, text=self.T('room.load_policy_note'), bg=th.PANEL, fg=th.DIM,
                             font=font(8))).pack(fill='x', padx=px(10), pady=(px(4), 0))
         row = Flow(self.rules_box, bg=th.PANEL)
@@ -2142,10 +2220,12 @@ class App:
         drop = (self.lobby().get('room') or {}).get('drop_load_failures') is True
         shown = dict(bgm=tracks[0] if bgm == 'random' else tracks[min(len(tracks) - 1, (bgm or 0) + 1)],
                      time=kit_text.TIME_LABELS.get(native.get('time'), '240'),
-                     com=kit_text.COM_LABELS[native.get('com', 2)],
+                     com=kit_text.com_labels(kit_paths.ADAPTER, self.lang)[native.get('com', 2)],
                      referee=refs[native.get('referee', 2)],
                      destructible='ON' if native.get('destructible', True) else 'OFF',
-                     policy=policies[int(drop)])
+                     policy=policies[int(drop)],
+                     delay=kit_text.delay_label((self.lobby().get('room') or {}).get('input_delay', 'auto'),
+                                                self.lang))
         for key, value in shown.items():
             box = self.rule_widgets[key]
             if box.get() != value:
@@ -2158,8 +2238,11 @@ class App:
         camera = ' · '.join(f'{kit_settings.label(k, self.lang)}: {kit_settings.value_text(k, values[k], self.lang)}'
                             for k in kit_settings.CAMERA if k in values and k in kit_settings.FIELDS)
         configure_changed(self.camera_label, text=camera)
+        hint = self.lobby().get('delay_hint')
+        configure_changed(self.delay_label, text=self.T('room.delay_now', d=hint, ms=kit_text.delay_ms(hint))
+                          if type(hint) is int else '')
         configure_changed(self.controls_label, text=self.T('lobby.controls_title') + ': ' +
-                          controls_card(values, self.lang))
+                          controls_card(values, self.lang, match))
 
     def warm_text(self, warm):
         why = t(warm['why_key'], self.lang, detail=warm.get('why') or '') if warm.get('why_key') else \
@@ -3508,7 +3591,7 @@ class App:
         return 0
 
 
-def controls_card(m, lang):
+def controls_card(m, lang, match=None):
     """'Switch target: tap R3 · Transform: R3 · ...' for this match's gameplay rules, in the lobby's language."""
     import localization
     tt = lambda key, **a: kit_text.t(key, lang, **a)
@@ -3531,6 +3614,12 @@ def controls_card(m, lang):
     if m.get('revive_enabled'):
         parts.append(tt('card.revive', seconds=f'{m.get("revive_channel_seconds", 4):g}',
                         stocks=m.get('revive_stock_cost', 4)))
+    if match:
+        import kit_match
+        if kit_match.team_tags(match):
+            parts.append(tt('card.tag') + (' ' + tt('card.tag_second') if m.get('tag_team_rush_second_input') else ''))
+            if m.get('tag_team_rush_chase'):
+                parts.append(tt('card.chase'))
     parts.append(tt('card.pause'))
     return ' · '.join(parts)
 

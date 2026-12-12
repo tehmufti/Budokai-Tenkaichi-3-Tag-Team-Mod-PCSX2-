@@ -69,8 +69,8 @@
       "shared": true
     },
     "launch-autopilot.ps1": {
-      "bt3": "d3b01de95f29a4e27db66138679957d94158deaf23eeff0d1ab0424376aad882",
-      "bt4": "341f50b55c08bbe930c334bc9e7b05e064c635f34563988f051767323b7beced",
+      "bt3": "b3a5bd4a93d983d72f52431452de3b2aed1289445e81e39aabd731b513d9059f",
+      "bt4": "18e024d837aff7421e910a7e1b2b9380c9c6add315811d4f2ec720fd9adb8f33",
       "shared": false
     },
     "launch-settings.ps1": {
@@ -114,8 +114,8 @@
       "shared": true
     },
     "tools/autopilot.py": {
-      "bt3": "203f6bfb24f05962e8fc3a04f5965bff7e7c6a73242d70f7dce4676e4c591b71",
-      "bt4": "1b5a17f706881ae4621eaccca0bdeee57494841984fa59486fe6fffa57795d11",
+      "bt3": "20352a7074d13fd843d2079800400c50f39c2ada3cfa343293c5f7e303e6853e",
+      "bt4": "f7ffa936536c1c01bfa8a702c937dc931b10f5a5efefdfb9f8d8331a2800b345",
       "shared": false
     },
     "tools/aux_effect_bounds.py": {
@@ -144,8 +144,13 @@
       "shared": false
     },
     "tools/battle_modes.py": {
-      "bt3": "cf346ffe8256af241096b38df394556e86a9455ebefcc47387ffd54c675764f4",
-      "bt4": "cf346ffe8256af241096b38df394556e86a9455ebefcc47387ffd54c675764f4",
+      "bt3": "645e004b76a79c4eab31b6c6663b74f664b66193fbde8e043eb07ce68f87fe94",
+      "bt4": "645e004b76a79c4eab31b6c6663b74f664b66193fbde8e043eb07ce68f87fe94",
+      "shared": true
+    },
+    "tools/battle_rules.py": {
+      "bt3": "677ad5e9a0fb0aa482fe34f40f73f23b9aac78d6be405c6fa8c7f6d95842cac3",
+      "bt4": "677ad5e9a0fb0aa482fe34f40f73f23b9aac78d6be405c6fa8c7f6d95842cac3",
       "shared": true
     },
     "tools/beam_assist_effects.py": {
@@ -349,13 +354,23 @@
       "shared": true
     },
     "tools/cpu_difficulty_select.py": {
-      "bt3": "e95d95dd1a03b4d20c234d4885ebdd3080b5c600b74e8a155c0b4a4a75cd211b",
-      "bt4": "e95d95dd1a03b4d20c234d4885ebdd3080b5c600b74e8a155c0b4a4a75cd211b",
+      "bt3": "e01d768f0859ac2354f8d1883241444573e5f6c43eaf15e45117d8b698d97e3a",
+      "bt4": "e01d768f0859ac2354f8d1883241444573e5f6c43eaf15e45117d8b698d97e3a",
       "shared": true
     },
     "tools/cpu_retaliation.py": {
       "bt3": "4d03466fb146871efe0f74ad70a60e06803ed58352616a69583dc22d857cb807",
       "bt4": "4d03466fb146871efe0f74ad70a60e06803ed58352616a69583dc22d857cb807",
+      "shared": true
+    },
+    "tools/cpu_revive.py": {
+      "bt3": "05f4ce10281d85b4ab3ba49825d69105bcda35a6da43a718d871eb6c7de38075",
+      "bt4": "05f4ce10281d85b4ab3ba49825d69105bcda35a6da43a718d871eb6c7de38075",
+      "shared": true
+    },
+    "tools/cpu_revive_brain.py": {
+      "bt3": "10629ca489d15da5bc4d97733272fb4ee2b8af345695f0f8991d3a002b341be7",
+      "bt4": "10629ca489d15da5bc4d97733272fb4ee2b8af345695f0f8991d3a002b341be7",
       "shared": true
     },
     "tools/dash_clash.py": {
@@ -514,8 +529,8 @@
       "shared": false
     },
     "tools/extra_reload_worker.py": {
-      "bt3": "5eea7678e682538e2b0ffbd02b094628d0bfd5d9fa66713e570cea1e9df49a46",
-      "bt4": "7c6bfee72377bc2cd9fe5a94aeb79912a21872b0fa3b2b80e6bdd98210939cd2",
+      "bt3": "5a6dc1c01dec524edd8ef63726fc2184a765f25c34667f7de375af09bfea6b3e",
+      "bt4": "b988e22a5374932bc47f844039f00c79564d91786fb80a128f2c6f5699fd9d29",
       "shared": false
     },
     "tools/extra_special_pools.py": {
@@ -549,13 +564,13 @@
       "shared": true
     },
     "tools/feature_preferences.py": {
-      "bt3": "5ef6189b0c32e877d4f9c3dab502eb1b8ab0f99cc31a9834b1ed5c561b0444f6",
-      "bt4": "5ef6189b0c32e877d4f9c3dab502eb1b8ab0f99cc31a9834b1ed5c561b0444f6",
+      "bt3": "ab0fc56e92203abe38502971a4191f2106684fd79ce346576bdb59246710f8f8",
+      "bt4": "ab0fc56e92203abe38502971a4191f2106684fd79ce346576bdb59246710f8f8",
       "shared": true
     },
     "tools/ffa_targeting.py": {
-      "bt3": "f7ca380c1967cf43382755fb59443b556b5c37792937591af58b7444c5e8ce40",
-      "bt4": "f7ca380c1967cf43382755fb59443b556b5c37792937591af58b7444c5e8ce40",
+      "bt3": "177536aa0ee2a31d9c78601259ba3be949a3f8165a55bd0e8fc33d668501fc54",
+      "bt4": "177536aa0ee2a31d9c78601259ba3be949a3f8165a55bd0e8fc33d668501fc54",
       "shared": true
     },
     "tools/fighter_updates.py": {
@@ -574,8 +589,8 @@
       "shared": true
     },
     "tools/four_player_mode.py": {
-      "bt3": "fda6d140f559678118e86b33bc8797283a365ffd99ab6826971da62cc1145b65",
-      "bt4": "fda6d140f559678118e86b33bc8797283a365ffd99ab6826971da62cc1145b65",
+      "bt3": "48686ceeb6be5898ec49bb09a7b6922ac48966c45ba91ef5513d31144dd867ff",
+      "bt4": "48686ceeb6be5898ec49bb09a7b6922ac48966c45ba91ef5513d31144dd867ff",
       "shared": true
     },
     "tools/fresh_memory.py": {
@@ -599,8 +614,8 @@
       "shared": true
     },
     "tools/fresh_team_combat.py": {
-      "bt3": "d56ca8bd83383368ebb65af880c288808ca024cba99c54cb91d50822d672ecf8",
-      "bt4": "d56ca8bd83383368ebb65af880c288808ca024cba99c54cb91d50822d672ecf8",
+      "bt3": "7f605ce5a80b25c4898026156ea4d5e90a8d420df7195a5df583b22dd9b094df",
+      "bt4": "7f605ce5a80b25c4898026156ea4d5e90a8d420df7195a5df583b22dd9b094df",
       "shared": true
     },
     "tools/fresh_team_safety.py": {
@@ -609,8 +624,8 @@
       "shared": true
     },
     "tools/fresh_team_trainer.py": {
-      "bt3": "67c68bb1eb7f8b0928fe36d5715088d3ccf99cfdba49b578ac897f22ad9092d8",
-      "bt4": "5e0f419d9e560103ba77b8a0318f748b0b0a2bdb8ee1149050dd39d4f4a5d9cc",
+      "bt3": "68544c2331e90ffa31f2bd59e69db9b3dc24102e085006d01af066000cfb07cd",
+      "bt4": "580adae3f6a76cd171cafd960524d5b2dba3b3fd56bb898077a6a3a49f6c14a0",
       "shared": false
     },
     "tools/fusion_audio_restore.py": {
@@ -659,28 +674,28 @@
       "shared": false
     },
     "tools/game_profile.py": {
-      "bt3": "02a783be45ade927105e3483c891a610d327a669ce42a1be5cc6bccc188b8a75",
-      "bt4": "02a783be45ade927105e3483c891a610d327a669ce42a1be5cc6bccc188b8a75",
+      "bt3": "51294a2448aa258dc7eaf345f356dcc51533fc5b4d788697f96ba8d83db8d478",
+      "bt4": "51294a2448aa258dc7eaf345f356dcc51533fc5b4d788697f96ba8d83db8d478",
       "shared": true
     },
     "tools/gauntlet_data.py": {
-      "bt3": "78e1f591401aa38d86075427194d264ee42f97cc8ce03851a30dc74a22e27124",
-      "bt4": "78e1f591401aa38d86075427194d264ee42f97cc8ce03851a30dc74a22e27124",
-      "shared": true
+      "bt3": "f3e511a7fa9cbf10d8c10a2d071332d9c9daf6092e7d1edaa9c6dc013ac270a0",
+      "bt4": "f56e119093965fe85d3489787534a5347794a923e9b271554f56615eaea8846d",
+      "shared": false
     },
     "tools/gauntlet_mode.py": {
-      "bt3": "8072494968f4a74aa6890a505d5dba81e15b56843753baa81e659790f01512a7",
-      "bt4": "8072494968f4a74aa6890a505d5dba81e15b56843753baa81e659790f01512a7",
+      "bt3": "b64edc3a8a676013fc9e0de94cfef3a2dc0519524b826cfbef9c62e233ff8aca",
+      "bt4": "b64edc3a8a676013fc9e0de94cfef3a2dc0519524b826cfbef9c62e233ff8aca",
       "shared": true
     },
     "tools/gauntlet_reload.py": {
-      "bt3": "1cfd5406f050d2f7b90001b215b1b9c3e5cd0a4b12db93b3b1d0e3c8d5312dfe",
-      "bt4": "1cfd5406f050d2f7b90001b215b1b9c3e5cd0a4b12db93b3b1d0e3c8d5312dfe",
+      "bt3": "ccaee16ee5966dedf9032f69331c9e0bb51111eac5a2f334d4858b656eea6801",
+      "bt4": "ccaee16ee5966dedf9032f69331c9e0bb51111eac5a2f334d4858b656eea6801",
       "shared": true
     },
     "tools/gauntlet_runtime.py": {
-      "bt3": "da765d6aee6777f9d0671c80d893a0d21ff9439df400cd0645254c1d8dd7669b",
-      "bt4": "da765d6aee6777f9d0671c80d893a0d21ff9439df400cd0645254c1d8dd7669b",
+      "bt3": "009fe84198fd6e868cf9b44630d77291c37c09376f79a644bc7dff1fb6a3c29d",
+      "bt4": "009fe84198fd6e868cf9b44630d77291c37c09376f79a644bc7dff1fb6a3c29d",
       "shared": true
     },
     "tools/giant_options.py": {
@@ -739,8 +754,8 @@
       "shared": false
     },
     "tools/guest_loading_screen.py": {
-      "bt3": "4b8e9f26dfaf25dcd696175e0c3731db56a70a2d21e3346e438f933cba178cac",
-      "bt4": "0b3613a3b481c6a349116b7debc3c19de9dc48436c6a397be56fc1522dd1e353",
+      "bt3": "9ef6e12d6e97719bcf5625580842aa1654ac2e8179f666ef3fb2e106c141daf5",
+      "bt4": "8489c425d59dc75d019e707a339b9cded3b901a64a3e4a9d2d47b423526b2940",
       "shared": false
     },
     "tools/hardware_renderer.py": {
@@ -758,6 +773,11 @@
       "bt4": "4181d206e7d16c28f89fd8603345cde094cb41d4da072fed3e493c6b0bcebcdf",
       "shared": true
     },
+    "tools/hud_message_place.py": {
+      "bt3": "16a0eed9af7ad5baff23db6accb31d95ac2a5039d0e31fed0a1da363cac68912",
+      "bt4": "16a0eed9af7ad5baff23db6accb31d95ac2a5039d0e31fed0a1da363cac68912",
+      "shared": true
+    },
     "tools/hud_subject.py": {
       "bt3": "3def2814a26b626806a208e654564af3920f65de3a7a1b59bb4f03742f4fcb9c",
       "bt4": "3def2814a26b626806a208e654564af3920f65de3a7a1b59bb4f03742f4fcb9c",
@@ -769,8 +789,8 @@
       "shared": true
     },
     "tools/ingame_settings.py": {
-      "bt3": "7f21ae24dba263afdc1f1426e265be7233d9b2b8383d2419833d0926210536a7",
-      "bt4": "7f21ae24dba263afdc1f1426e265be7233d9b2b8383d2419833d0926210536a7",
+      "bt3": "f76ffa807d2981151ea3296b780036c13e77728f905123be210ed89345d26461",
+      "bt4": "f76ffa807d2981151ea3296b780036c13e77728f905123be210ed89345d26461",
       "shared": true
     },
     "tools/initial_targets.py": {
@@ -824,8 +844,8 @@
       "shared": true
     },
     "tools/loading_art_v4.py": {
-      "bt3": "967ef69be6c0b0f5cabfab20ecaf6b3bed07315f03296d97c77b1350c5da1a69",
-      "bt4": "967ef69be6c0b0f5cabfab20ecaf6b3bed07315f03296d97c77b1350c5da1a69",
+      "bt3": "600cf78841e01c40fb0aea395e8e193734b878e73c45c62bbada56a47b37b491",
+      "bt4": "600cf78841e01c40fb0aea395e8e193734b878e73c45c62bbada56a47b37b491",
       "shared": true
     },
     "tools/loading_audio.py": {
@@ -839,8 +859,8 @@
       "shared": true
     },
     "tools/loading_design.py": {
-      "bt3": "63bbcb5d2d10841b14bb4d4be67c0e9d89b0d3e02b46e99883d491e8a2d1fd83",
-      "bt4": "f0ef26c8337d919eebd662c75d61f18c6a1f521d81c3e40c3b35f6d87776f499",
+      "bt3": "27cada763d7ed26590f0f68a74006603038c735c774ad0e3de05ccb23ac6709e",
+      "bt4": "69b3f75b1a92eed55833fe20ef44bcaa4a21f56cc9fd0595dbda4c73ef580886",
       "shared": false
     },
     "tools/loading_legacy_payloads.json": {
@@ -859,13 +879,18 @@
       "shared": true
     },
     "tools/loading_presentation.py": {
-      "bt3": "cc813a494d853099bc40e8791382f8fd77cf04c0c779414463d04f09ddc72852",
-      "bt4": "951ce94a175cc6a14c3be6a71a24de233f51d1742603b350914a7fd1285ed2f0",
+      "bt3": "3f683c67d914e3925c1506aa6e7090491f6772da1463110a35613dadac870384",
+      "bt4": "cd29a220302db908df2d7ff7bfe3b8985109565c2923763397feb4b656a0594c",
       "shared": false
     },
     "tools/loading_protocol.py": {
       "bt3": "f2aed32c8a3583b763a5c3f269f6f1678fa92deb64f58bda4897c432bfef6c5b",
       "bt4": "f2aed32c8a3583b763a5c3f269f6f1678fa92deb64f58bda4897c432bfef6c5b",
+      "shared": true
+    },
+    "tools/loading_style.py": {
+      "bt3": "8ca8d19731e91e1fb7e87b70ce24a7a1eceda0cab465c8ea8d1bcc4fff322124",
+      "bt4": "8ca8d19731e91e1fb7e87b70ce24a7a1eceda0cab465c8ea8d1bcc4fff322124",
       "shared": true
     },
     "tools/loading_surface_refresh.py": {
@@ -884,8 +909,8 @@
       "shared": true
     },
     "tools/localization.py": {
-      "bt3": "a4fbd9d6d8fd0b62060c03606ac8397b44c68770a65524ae922445c47d459c9b",
-      "bt4": "a4fbd9d6d8fd0b62060c03606ac8397b44c68770a65524ae922445c47d459c9b",
+      "bt3": "ae85f26ab4c01ad2abfe2f27c10150015293d0a9ab42233b294e4a87bccb1d48",
+      "bt4": "15769bc9c83f48760d5dc4fd18b31e63ce7e96deb7c479f4f523c2f97ab610ca",
       "shared": false
     },
     "tools/lockoff_target.py": {
@@ -899,8 +924,8 @@
       "shared": true
     },
     "tools/lockon_select.py": {
-      "bt3": "e9b2f79ef74f53cfca9df48faf7f3b93dcf6993679882a4588e6b1502e2dd51a",
-      "bt4": "e9b2f79ef74f53cfca9df48faf7f3b93dcf6993679882a4588e6b1502e2dd51a",
+      "bt3": "5425bd72cf5da3cf3972094cb48aedd47630a119e429ab6b214ac87927175107",
+      "bt4": "5425bd72cf5da3cf3972094cb48aedd47630a119e429ab6b214ac87927175107",
       "shared": true
     },
     "tools/lockon_switch.py": {
@@ -909,8 +934,8 @@
       "shared": true
     },
     "tools/lockon_threat.py": {
-      "bt3": "9cf4cfd4fe50bcc35809dd1c46e4878ad90633668cc89a69f6cda20695bb8cb6",
-      "bt4": "9cf4cfd4fe50bcc35809dd1c46e4878ad90633668cc89a69f6cda20695bb8cb6",
+      "bt3": "e12bdb8a1bccc5577d87c5ee6a421d70e794484f737e36206fc10268ed2fb0c9",
+      "bt4": "e12bdb8a1bccc5577d87c5ee6a421d70e794484f737e36206fc10268ed2fb0c9",
       "shared": true
     },
     "tools/los_targets.py": {
@@ -934,13 +959,13 @@
       "shared": false
     },
     "tools/mod_settings.py": {
-      "bt3": "f31b5ca73eac82e86f87f8364f29eaa45e85b9b651421bf7ea81a43e64605f67",
-      "bt4": "61ee2f0bd5fba4227d59ce474c3f504371dd9696e4ed8fff3daf2ee7ba27e304",
+      "bt3": "5adbc2016d485b1b0b6470902983298de96e776a589c3d6795c699c05a79602c",
+      "bt4": "a36746d3b8721ee87dd84f5954d9dc677e64d0d2cf771fe69c48e5cdda385b07",
       "shared": false
     },
     "tools/modded_training.py": {
-      "bt3": "b38577a3ab30b3a1680751ba4ba5f52c2998b6a510dfc7ca4d158ab8d72c42de",
-      "bt4": "b38577a3ab30b3a1680751ba4ba5f52c2998b6a510dfc7ca4d158ab8d72c42de",
+      "bt3": "58c30d898475191c7fd9a0cf4c4ea27432c33d9d4fff0d99ea045b5f9115b4d2",
+      "bt4": "58c30d898475191c7fd9a0cf4c4ea27432c33d9d4fff0d99ea045b5f9115b4d2",
       "shared": true
     },
     "tools/modder_gui.py": {
@@ -974,8 +999,8 @@
       "shared": true
     },
     "tools/multi_contact.py": {
-      "bt3": "36dfecae8d43955bfd1af5fde47baed7fd89291012f087fc10f0533acc948870",
-      "bt4": "36dfecae8d43955bfd1af5fde47baed7fd89291012f087fc10f0533acc948870",
+      "bt3": "c9bcb4f92e3b40fc098634bbaec6ff605c7b0ad3b01937ffa043bccdf29388e3",
+      "bt4": "c9bcb4f92e3b40fc098634bbaec6ff605c7b0ad3b01937ffa043bccdf29388e3",
       "shared": true
     },
     "tools/multifighter_audio_effects.py": {
@@ -984,8 +1009,8 @@
       "shared": true
     },
     "tools/multiplayer_fusion.py": {
-      "bt3": "8352f9e85a4713cf356340709e7eea13a0676fbebbc7d0d4fdfff7f3be554ea0",
-      "bt4": "8352f9e85a4713cf356340709e7eea13a0676fbebbc7d0d4fdfff7f3be554ea0",
+      "bt3": "fd6a029ebb8783ffe3c45b83417cd6c83e8b3497e45e13ce7c55c1fba53bb497",
+      "bt4": "fd6a029ebb8783ffe3c45b83417cd6c83e8b3497e45e13ce7c55c1fba53bb497",
       "shared": true
     },
     "tools/multiview_layout.py": {
@@ -1014,8 +1039,8 @@
       "shared": true
     },
     "tools/native_menu_assets.py": {
-      "bt3": "da9572486f6f058d84a5144d644c9e166a47a7c3cd441e1e6cf9cdec5b76a302",
-      "bt4": "67aefbd337e063979c0be589bada0686bd9492541196515f395cdf6c16f3fe32",
+      "bt3": "edc6959703e42402bb0feaaee5c3df8c51b8cd9cfdec37f82e22cb457dafce75",
+      "bt4": "9e7730fdaf6efb8ecd16f3efb8bdfd0b0d8eee6d5fa1f1495bbe9fccf4dc8c15",
       "shared": false
     },
     "tools/native_menu_labels.json": {
@@ -1039,8 +1064,8 @@
       "shared": true
     },
     "tools/native_mode_menu.py": {
-      "bt3": "e13c0476ab8e8f3de1db835b50517c75e489621edf0bea80fb7e567729d59da7",
-      "bt4": "e13c0476ab8e8f3de1db835b50517c75e489621edf0bea80fb7e567729d59da7",
+      "bt3": "feb2d543bd2ade7364c6aa03bb20dbba6d0540a8f5941e494d4f164aa3fee941",
+      "bt4": "feb2d543bd2ade7364c6aa03bb20dbba6d0540a8f5941e494d4f164aa3fee941",
       "shared": true
     },
     "tools/native_preparation.py": {
@@ -1099,8 +1124,8 @@
       "shared": true
     },
     "tools/play_launcher.py": {
-      "bt3": "e8eedfbcc918bb978660619a67a73eafe29ee2af59ca6195c9f89dc51396d487",
-      "bt4": "15c0f834eab4585b05d95c58488a8ae2e4a28c4060b5691a8139709d03c06686",
+      "bt3": "978c2407d88fa3bef7b67b7057c5bc9d281e8ad4a36c17ed6e3ad5fd4dee1aa0",
+      "bt4": "d96fd3b0f5981b3db5aa6455b89466b867152f93e1014f13a366bdd88cbc78ca",
       "shared": true
     },
     "tools/player_errors.py": {
@@ -1108,9 +1133,19 @@
       "bt4": "f90d1f06273342aebb1b5daeafb57fc4f02bafec19e056cb28880ecaaf509879",
       "shared": true
     },
+    "tools/player_extras.py": {
+      "bt3": "d18a7f7a5138e580730df3ce6f117b5a306d2dbfdcc9c0b4d8da411ddd360b09",
+      "bt4": "d18a7f7a5138e580730df3ce6f117b5a306d2dbfdcc9c0b4d8da411ddd360b09",
+      "shared": true
+    },
+    "tools/player_guide.py": {
+      "bt3": "5f1bafbcdd9214c8fb225d0ffc913af5d8ce2fb13398bfbb4b7aff20109678eb",
+      "bt4": "5f1bafbcdd9214c8fb225d0ffc913af5d8ce2fb13398bfbb4b7aff20109678eb",
+      "shared": true
+    },
     "tools/player_slot_labels.py": {
-      "bt3": "4f6bfc32ed66b800a360af1f968570d760d5d8278dff5c7b1ca1b0deab7db486",
-      "bt4": "4f6bfc32ed66b800a360af1f968570d760d5d8278dff5c7b1ca1b0deab7db486",
+      "bt3": "5af544db10f79bee638fad75dd7709b0ffc28d966f7d9752122fc3786a64857b",
+      "bt4": "5af544db10f79bee638fad75dd7709b0ffc28d966f7d9752122fc3786a64857b",
       "shared": true
     },
     "tools/player_storage.py": {
@@ -1159,8 +1194,8 @@
       "shared": true
     },
     "tools/quad_lifecycle.py": {
-      "bt3": "ef031d6c5255e60f3782b5781d7d0fcc5d43b6d590af6f71c499ec75aa4da49c",
-      "bt4": "ef031d6c5255e60f3782b5781d7d0fcc5d43b6d590af6f71c499ec75aa4da49c",
+      "bt3": "7b1977af0cb403e2e21830cc55fd56191a0c7f0e1cb5a1a77a8cc626eb0eafc7",
+      "bt4": "7b1977af0cb403e2e21830cc55fd56191a0c7f0e1cb5a1a77a8cc626eb0eafc7",
       "shared": true
     },
     "tools/quad_menu_input.py": {
@@ -1184,8 +1219,8 @@
       "shared": true
     },
     "tools/revive_targeting.py": {
-      "bt3": "7bdceadb9e7487d5356a8fd8a78e9772ccd6a5ab7476d7e0d95d8ed50d2162ba",
-      "bt4": "7bdceadb9e7487d5356a8fd8a78e9772ccd6a5ab7476d7e0d95d8ed50d2162ba",
+      "bt3": "d3bd7fe746d97a3686ebaf947b07d5ff2fb141cadfd16fe06feb66d66bd3b8fc",
+      "bt4": "d3bd7fe746d97a3686ebaf947b07d5ff2fb141cadfd16fe06feb66d66bd3b8fc",
       "shared": true
     },
     "tools/roster_models.py": {
@@ -1196,6 +1231,26 @@
     "tools/roster_selection_guard.py": {
       "bt3": "c68f0354e764cd186149c760c73b1aedddfe891fd39ba97547a419b39b6fc2ab",
       "bt4": "c68f0354e764cd186149c760c73b1aedddfe891fd39ba97547a419b39b6fc2ab",
+      "shared": true
+    },
+    "tools/rumble_data.py": {
+      "bt3": "fdf13b7e9c9b02a53ce91988ea6743fdd52a44181cc2b950e687847485a98854",
+      "bt4": "fdf13b7e9c9b02a53ce91988ea6743fdd52a44181cc2b950e687847485a98854",
+      "shared": true
+    },
+    "tools/rumble_mode.py": {
+      "bt3": "46c7892e50f55ea23def52075c3a9a46f87be687c1a658ddb67f5e6ace32458b",
+      "bt4": "46c7892e50f55ea23def52075c3a9a46f87be687c1a658ddb67f5e6ace32458b",
+      "shared": true
+    },
+    "tools/rumble_picker.py": {
+      "bt3": "283ac775bcd1fda4eb708b665ab3bcef63a1abe1a454a1db8c57c56cd7db096b",
+      "bt4": "283ac775bcd1fda4eb708b665ab3bcef63a1abe1a454a1db8c57c56cd7db096b",
+      "shared": true
+    },
+    "tools/rumble_runtime.py": {
+      "bt3": "46f6884c51cb3a1a5f28d93908e6b443180d9fe796d9ba5447f8bf76ea65574b",
+      "bt4": "46f6884c51cb3a1a5f28d93908e6b443180d9fe796d9ba5447f8bf76ea65574b",
       "shared": true
     },
     "tools/runtime_owner.py": {
@@ -1239,8 +1294,8 @@
       "shared": false
     },
     "tools/selected_team_prepare.py": {
-      "bt3": "f9155281db3f0ced4cbe2ae07b9a323f1ed58efc65825ff486ecfd8d66aa8571",
-      "bt4": "39630be1918ba81454b862eca1862ce23e27a9f0f593f10fdccfc7283a4c4750",
+      "bt3": "0ade69adb4d6afe0285a3bea54fdfef92084019ed1cfc4f835f45067123304fd",
+      "bt4": "2b250017d83ef658606e3dab7171d80cdb2b66475dfcf61b73f947eaf824b597",
       "shared": false
     },
     "tools/selection_badge_art.py": {
@@ -1259,8 +1314,8 @@
       "shared": true
     },
     "tools/settings_thumbnails.py": {
-      "bt3": "04994047c1e78872e64f4daca9735c0de0635aa20227869e7b3f835d4dd4a621",
-      "bt4": "04994047c1e78872e64f4daca9735c0de0635aa20227869e7b3f835d4dd4a621",
+      "bt3": "4e135efa07bfa44783e2b90f117631a9f46c34aa082c664da40e58dbc27919e9",
+      "bt4": "4e135efa07bfa44783e2b90f117631a9f46c34aa082c664da40e58dbc27919e9",
       "shared": true
     },
     "tools/shader_pool_fix.py": {
@@ -1314,8 +1369,8 @@
       "shared": true
     },
     "tools/spectator_takeover.py": {
-      "bt3": "2d7669f97b97f98629f781e92a35973e1084323b6e4c632c2b0596d4a2c0b7a7",
-      "bt4": "2d7669f97b97f98629f781e92a35973e1084323b6e4c632c2b0596d4a2c0b7a7",
+      "bt3": "2dedf4669a12e24a5e546109ac485b8a5ff933824949e460f4647cacdbabdfe1",
+      "bt4": "2dedf4669a12e24a5e546109ac485b8a5ff933824949e460f4647cacdbabdfe1",
       "shared": true
     },
     "tools/split_borders.py": {
@@ -1329,13 +1384,18 @@
       "shared": true
     },
     "tools/squad_select.py": {
-      "bt3": "46e8a46d996bb7219747a0b6dc543f0c5c5e44ff822253cdb9dfa979f6b9b7f2",
-      "bt4": "46e8a46d996bb7219747a0b6dc543f0c5c5e44ff822253cdb9dfa979f6b9b7f2",
+      "bt3": "9a8ac1fbaa8aac7adcafafb227cf3d3072861e058e33e86eb4f310290e22f848",
+      "bt4": "9a8ac1fbaa8aac7adcafafb227cf3d3072861e058e33e86eb4f310290e22f848",
       "shared": true
     },
     "tools/squad_setup.py": {
       "bt3": "4fcbd065a6796f597ea3b577bda3bcd0768574de3c37cb4998777c65e2e90961",
       "bt4": "4fcbd065a6796f597ea3b577bda3bcd0768574de3c37cb4998777c65e2e90961",
+      "shared": true
+    },
+    "tools/stage_darkening.py": {
+      "bt3": "a449579f9243ac52199496e3f94b38a86c79c970b83a4848709f45323c4ede19",
+      "bt4": "a449579f9243ac52199496e3f94b38a86c79c970b83a4848709f45323c4ede19",
       "shared": true
     },
     "tools/stage_debris_guard.py": {
@@ -1379,8 +1439,8 @@
       "shared": true
     },
     "tools/story_menus.py": {
-      "bt3": "a34579058f596db6dc38950091be5cc4f21be2372d80688948dd634508d0b156",
-      "bt4": "a34579058f596db6dc38950091be5cc4f21be2372d80688948dd634508d0b156",
+      "bt3": "e177305dd2f07b300f5a546e5d70ff04d97af5b575cc5d7d28175dc018b6ee12",
+      "bt4": "e177305dd2f07b300f5a546e5d70ff04d97af5b575cc5d7d28175dc018b6ee12",
       "shared": true
     },
     "tools/story_missions.py": {
@@ -1404,8 +1464,8 @@
       "shared": true
     },
     "tools/story_runtime.py": {
-      "bt3": "62229b9627f76036b0dfdfdd8437db3978caf9e031b50ed53e9945d4134becd5",
-      "bt4": "62229b9627f76036b0dfdfdd8437db3978caf9e031b50ed53e9945d4134becd5",
+      "bt3": "09d7e5ec12639d2818cff0ed64e00466e5de13c532b1434ea37823b672276cb6",
+      "bt4": "09d7e5ec12639d2818cff0ed64e00466e5de13c532b1434ea37823b672276cb6",
       "shared": true
     },
     "tools/story_voice.py": {
@@ -1428,19 +1488,84 @@
       "bt4": "fd0df77246deb217be84ec759d8c3f764642757c02d5b692d61fcb2d0e1e1687",
       "shared": true
     },
+    "tools/tag_chase.py": {
+      "bt3": "05db852ba8fe7dbcb6213826ceca542f3ee9a46ebb21249911e728c8ed73e317",
+      "bt4": "05db852ba8fe7dbcb6213826ceca542f3ee9a46ebb21249911e728c8ed73e317",
+      "shared": true
+    },
+    "tools/tag_fx_verbs.py": {
+      "bt3": "8775ccacc220bd4866c8d550bda311196afbf4d9014930c6a91d7eb02533b848",
+      "bt4": "8775ccacc220bd4866c8d550bda311196afbf4d9014930c6a91d7eb02533b848",
+      "shared": true
+    },
+    "tools/tag_options.py": {
+      "bt3": "5ac01ee070b8e37de03b9aac44e344252b6217c4605104bada80658be5e161e8",
+      "bt4": "5ac01ee070b8e37de03b9aac44e344252b6217c4605104bada80658be5e161e8",
+      "shared": true
+    },
+    "tools/tag_plan.py": {
+      "bt3": "a629922dfb65adc9c71f7f74c2a13687db2f62be1bd325f1498145cd518c0595",
+      "bt4": "a629922dfb65adc9c71f7f74c2a13687db2f62be1bd325f1498145cd518c0595",
+      "shared": true
+    },
+    "tools/tag_plan_bigball.py": {
+      "bt3": "a9576e6c0bfb6be2f0b2c098059d5ce7d399a807b246c3836c78f29e80a1ea6b",
+      "bt4": "a9576e6c0bfb6be2f0b2c098059d5ce7d399a807b246c3836c78f29e80a1ea6b",
+      "shared": true
+    },
+    "tools/tag_plan_compile.py": {
+      "bt3": "1a8bcbb338e5aa16d0be1f0280be2a001dded629f7332a76f19f2ac6d3054e4d",
+      "bt4": "1a8bcbb338e5aa16d0be1f0280be2a001dded629f7332a76f19f2ac6d3054e4d",
+      "shared": true
+    },
+    "tools/tag_plan_engine.py": {
+      "bt3": "09b86a814a7c88e6258aaf7aec8ed6c7794acbf3a39a3240fd26e671b5929c3c",
+      "bt4": "09b86a814a7c88e6258aaf7aec8ed6c7794acbf3a39a3240fd26e671b5929c3c",
+      "shared": true
+    },
+    "tools/tag_plan_json.py": {
+      "bt3": "469c5828579809eda85ba49934f77f80d8decacfaf742455f23badc96398e64e",
+      "bt4": "469c5828579809eda85ba49934f77f80d8decacfaf742455f23badc96398e64e",
+      "shared": true
+    },
+    "tools/tag_plan_nelson.py": {
+      "bt3": "94b676935ac003e6dd3f0797bded2df9d038576204497e555b25848830a4633b",
+      "bt4": "94b676935ac003e6dd3f0797bded2df9d038576204497e555b25848830a4633b",
+      "shared": true
+    },
+    "tools/tag_plan_nelson_data.py": {
+      "bt3": "a980c98fc3a2d5c3468c2d04b0b046a5fd1fcb9b59bdd688ea940176bf5db8b6",
+      "bt4": "e08664ed88e7f59560f89ba27448be423def63e69dbbb6549db2a08dbb0cc51f",
+      "shared": false
+    },
+    "tools/tag_plan_providers.py": {
+      "bt3": "167d543fbbb8d7217fdc5ad7846e3152e40966c2363a02055d09f7643fb59869",
+      "bt4": "167d543fbbb8d7217fdc5ad7846e3152e40966c2363a02055d09f7643fb59869",
+      "shared": true
+    },
+    "tools/tag_plan_realbomb.py": {
+      "bt3": "82e76ce943df390513ffd05d853833a1c927f1b65db7ccd61a31c5a0d3853993",
+      "bt4": "82e76ce943df390513ffd05d853833a1c927f1b65db7ccd61a31c5a0d3853993",
+      "shared": true
+    },
+    "tools/tag_plans.py": {
+      "bt3": "e2464788e6d59ba73310a859aa0e01146962aac8a910dcdba51daafd61b24c63",
+      "bt4": "942250c64ed3b51685054219d08a7fcdc3728e737392f35c4b51c13ff5e3962c",
+      "shared": false
+    },
     "tools/tag_rush_approach.py": {
-      "bt3": "a2a0d9cc1e2a527895cc5818ca0128772dc10eeae3dd570ef73b1ae5a318f2c9",
-      "bt4": "a2a0d9cc1e2a527895cc5818ca0128772dc10eeae3dd570ef73b1ae5a318f2c9",
+      "bt3": "8e05d8b23280e4384de5dc477dc3464905fd162c27a3d80d9c9c5fb866123a5d",
+      "bt4": "8e05d8b23280e4384de5dc477dc3464905fd162c27a3d80d9c9c5fb866123a5d",
       "shared": true
     },
     "tools/tag_rush_assets.py": {
-      "bt3": "3f6ac375b536353233128961454b2a0b0672ae7d5e2a873d45f027dd691e00b4",
-      "bt4": "3bbc13f44f7f5b61950ad9b6f481a18d74cb0673b9599acc5dfa9a20e3d83670",
+      "bt3": "9e9aaa009b735bdf58c6f36a0897ce9d97ecc7b27ee05f3be5b05c83cdd659ff",
+      "bt4": "e691de0cb1f44059ae50879ac63932145751bf0922b25731c7f21270cbaa41e7",
       "shared": false
     },
     "tools/tag_rush_audio.py": {
-      "bt3": "9e9845ba4277594066caf316e09403ad6c2790cc3e6bfc7828315e2107239973",
-      "bt4": "98648f86c9b0ae3f604b1b6eeb2a175738d091537d2706fc73205aaaca209fac",
+      "bt3": "a0f0dc444d8d10f3befa3e0adcb881219113aaee73ef5b14af5221c575cb2f0a",
+      "bt4": "83a80c83490779d11a9e147353b936df6925b2c5e82d41caf7f16d4cc57403a3",
       "shared": false
     },
     "tools/tag_rush_audio_queue.py": {
@@ -1454,49 +1579,54 @@
       "shared": true
     },
     "tools/tag_rush_availability.py": {
-      "bt3": "8eb06515b7b8b41302679c44806a981ecbe19f35ec8fda3e0e9b352c61992d36",
-      "bt4": "8eb06515b7b8b41302679c44806a981ecbe19f35ec8fda3e0e9b352c61992d36",
+      "bt3": "1162f0ef2949d4b4b0005ac6352fdc67df2d3ea56c56e9535f00f456e19f6d6e",
+      "bt4": "1162f0ef2949d4b4b0005ac6352fdc67df2d3ea56c56e9535f00f456e19f6d6e",
       "shared": true
     },
     "tools/tag_rush_beam_audio.py": {
-      "bt3": "6066a8c3933d8de483a9c07b364d2e30e10e53e124b47c3e5e93fd67ff8b5cb7",
-      "bt4": "f2169e13a60e0c28079ef8c39c6952499b7ead38551542e33d9c53db4613eb37",
+      "bt3": "853e6a691e3abafe7439eeb6a662c85e4556235f3a50f17696f75f75556b549b",
+      "bt4": "1a4c2d35531de1858128f74706935e29b0d49e7f3e174f33675dfafbd2af8310",
       "shared": false
     },
     "tools/tag_rush_bootstrap.py": {
-      "bt3": "4f274eb73d4d71c357954c20c8e7e62d15b0e929a0ae250e6095438d1a80a134",
-      "bt4": "4f274eb73d4d71c357954c20c8e7e62d15b0e929a0ae250e6095438d1a80a134",
+      "bt3": "45cd8688c98a1769cae4069afa3ee4ed82b5cac710828c2693aa816ae27ce26a",
+      "bt4": "45cd8688c98a1769cae4069afa3ee4ed82b5cac710828c2693aa816ae27ce26a",
       "shared": true
     },
     "tools/tag_rush_camera.py": {
-      "bt3": "27f6d9a67c96dc6c0a20f5ee35b0fae37c6c23b22084bf8fb7e0b399831ff927",
-      "bt4": "27f6d9a67c96dc6c0a20f5ee35b0fae37c6c23b22084bf8fb7e0b399831ff927",
+      "bt3": "61c1b39c6474037eb2328f919098174656a199eaa921159cb4f1b190695c7d4f",
+      "bt4": "61c1b39c6474037eb2328f919098174656a199eaa921159cb4f1b190695c7d4f",
       "shared": true
     },
     "tools/tag_rush_choreography.py": {
-      "bt3": "6809d86997207b53844fb17b2cdb000d808a83c80efa30f5e5bab08a437dcbba",
-      "bt4": "bac0f917d91dc3f9a2ab7bda170a233d27daa3267e928daa3b1581ff771a5d44",
+      "bt3": "9351bf2bcea727d6dd8c7395313d19c4f2fcaeb21c9362cf43f638289661cfbf",
+      "bt4": "58d3fd92d6e16d6fa82b22f135ae675f6b90b3805dd738b98d86b466a35faf8d",
       "shared": false
     },
     "tools/tag_rush_colors.py": {
-      "bt3": "2fe143446d1bc07948ff712ec44e51845ca160472f8143675bf01fa6bf206f8d",
-      "bt4": "ffb134d9f26de19e78cb48d93632206b8a2347a89c733a4ef720be2631d2e5ac",
+      "bt3": "175d36c3da8136dc8845802bf339a4fe82103316aa110dd842ecc9da74e8d948",
+      "bt4": "18b973602743f1d48ff2abeaa0f9e93c0d261a2485f054c4dda9c8377426e93a",
       "shared": false
     },
     "tools/tag_rush_cpu.py": {
-      "bt3": "752261556fdf1ce058657cb746b9cbeeb9e064e3652d85f66083c7d4f67b8224",
-      "bt4": "752261556fdf1ce058657cb746b9cbeeb9e064e3652d85f66083c7d4f67b8224",
+      "bt3": "e61479c4537ef77c5dd8e63111b16100a2b55d5c8d7e93c42deb35617823fc38",
+      "bt4": "e61479c4537ef77c5dd8e63111b16100a2b55d5c8d7e93c42deb35617823fc38",
       "shared": true
     },
     "tools/tag_rush_damage.py": {
-      "bt3": "0d570367d56795c8ebeccc672c31f5030a53849db1671f0092fc419648bcd88f",
-      "bt4": "fe699ffbac3f76d6b24f3003fc4ed326c31d4cca51ae9c95b27e7138987af343",
+      "bt3": "10ac701d91e5547b16cab68126ebbc6e6b2795b557b47e886a54c7f3af468b0b",
+      "bt4": "436e6b42430ca1b119abd204049b5cde666265c2e271fb99927bc40bdfdf0094",
       "shared": false
     },
     "tools/tag_rush_effects.py": {
-      "bt3": "77a90c7699c13e4d925318f824193b12935d0b6a85a363dfde798cdfd4ac40b8",
-      "bt4": "d945ae5882bb65564b9b133c49ead63da7a2e7ce7c1776ffcb857392a2ce7f8e",
+      "bt3": "100650a1648877bf860316460f3aa832040b702ee5967bc33490d9d32c2a18cc",
+      "bt4": "0f2af8eb7d161db57c4f118c16810d5cf3d5fbcf838d976c33803cde71ecfe70",
       "shared": false
+    },
+    "tools/tag_rush_full_nelson.py": {
+      "bt3": "0bc853d8abdc1361ade45c87d69c1bdd65fbe138d07acf4ead3fe7d52a804577",
+      "bt4": "0bc853d8abdc1361ade45c87d69c1bdd65fbe138d07acf4ead3fe7d52a804577",
+      "shared": true
     },
     "tools/tag_rush_full_nelson_native.py": {
       "bt3": "370e55f0dfe11305ccdd68cc257eee4323ac519fe1c7874fdb4307dd9c35ba74",
@@ -1504,13 +1634,13 @@
       "shared": true
     },
     "tools/tag_rush_hud.py": {
-      "bt3": "231d55fe2903448b83c463c5408706d4a3419496f77eb5f371e429ac018ac678",
-      "bt4": "231d55fe2903448b83c463c5408706d4a3419496f77eb5f371e429ac018ac678",
+      "bt3": "48578cfec9b6eca95bfd559644c82c92e8e3256e810d2b16f10a3506224c0384",
+      "bt4": "48578cfec9b6eca95bfd559644c82c92e8e3256e810d2b16f10a3506224c0384",
       "shared": true
     },
     "tools/tag_rush_install.py": {
-      "bt3": "2e20820cf6acb8c2ca0a490cb179e9cc55d23eec756bee4120b207ec9a181783",
-      "bt4": "937abffcb5cf064ebc80bd307cbb7f72a1b5dda91575e7b94ab2f60a65b657d6",
+      "bt3": "cc4dd1afc5b196f03886822cdf74c622f746fc9af2581a4c44ed0c648fb94264",
+      "bt4": "c07a63d99e801979ddff8d46f1fa8926db8c663ab1bb726da1d446c7b1462167",
       "shared": false
     },
     "tools/tag_rush_launch.py": {
@@ -1534,8 +1664,8 @@
       "shared": true
     },
     "tools/tag_rush_recovery.py": {
-      "bt3": "bb51e0bc9193b0da5d852d004fd5031ebb6b88bd975caf451a15552e0a633b6e",
-      "bt4": "bb51e0bc9193b0da5d852d004fd5031ebb6b88bd975caf451a15552e0a633b6e",
+      "bt3": "656bcf4155e42899ea2794053c9abc7c2a7126d214c9a4b69822a7d8fd38cac5",
+      "bt4": "656bcf4155e42899ea2794053c9abc7c2a7126d214c9a4b69822a7d8fd38cac5",
       "shared": true
     },
     "tools/tag_rush_retarget.py": {
@@ -1544,13 +1674,13 @@
       "shared": true
     },
     "tools/tag_rush_safety.py": {
-      "bt3": "bd016da8234f0f30e97ad56684282359ee088422e903eda7ba6a541ecebcaf97",
-      "bt4": "bd016da8234f0f30e97ad56684282359ee088422e903eda7ba6a541ecebcaf97",
+      "bt3": "96104bd626296eb6e7b4f9489b6ed2e2134bc71a5ac1e86a0e1db0dfc28760f2",
+      "bt4": "96104bd626296eb6e7b4f9489b6ed2e2134bc71a5ac1e86a0e1db0dfc28760f2",
       "shared": true
     },
     "tools/tag_rush_scene.py": {
-      "bt3": "94b1b8ec0757196828737ebd3423f201c89ead36edae79484bca6f3335249da3",
-      "bt4": "51f571894d740feb28c69afb05b2d4376f6cbcfe98cdea62c5638e12b3f4231d",
+      "bt3": "8881dcc58ec85789ce3daaaf9def5c27f88b0ed50050696de76af1e7a92c2c2a",
+      "bt4": "d9ab62c842bee6bc6fe4cd0853147e069c61090053107f48346a31c90fdd8b34",
       "shared": false
     },
     "tools/tag_rush_shots.py": {
@@ -1559,8 +1689,8 @@
       "shared": true
     },
     "tools/tag_rush_special_beam.py": {
-      "bt3": "e3c1784c7dfe6d3ea5bd93912793dc5bc7972c8c430bb4198e4d3bddffc266a9",
-      "bt4": "e3c1784c7dfe6d3ea5bd93912793dc5bc7972c8c430bb4198e4d3bddffc266a9",
+      "bt3": "562c03271099eadbc9884ce806c31ae63670ae37eeaec43f4942eccd3b063e9d",
+      "bt4": "562c03271099eadbc9884ce806c31ae63670ae37eeaec43f4942eccd3b063e9d",
       "shared": true
     },
     "tools/tag_rush_special_pair.py": {
@@ -1574,13 +1704,13 @@
       "shared": true
     },
     "tools/tag_rush_voices.py": {
-      "bt3": "3ad8fa2d1f1fe53a03bf2d81fd93d3e5766923765d7e1dacf6d1fd705969f430",
-      "bt4": "3ad8fa2d1f1fe53a03bf2d81fd93d3e5766923765d7e1dacf6d1fd705969f430",
+      "bt3": "13b937b21ced5f8dbe596dc17fcd3190c2911d33d20cef8fbfc6a21783df60b8",
+      "bt4": "13b937b21ced5f8dbe596dc17fcd3190c2911d33d20cef8fbfc6a21783df60b8",
       "shared": true
     },
     "tools/tag_team_rush.py": {
-      "bt3": "72eb61a1ebd5e64c0381624f35ee3df0cc1bd6c946d99071494e92f16b87839d",
-      "bt4": "72eb61a1ebd5e64c0381624f35ee3df0cc1bd6c946d99071494e92f16b87839d",
+      "bt3": "7e17f44e26a1ace134e88dad9c54214ed4da0d322778a2e0fd42bfb074e18964",
+      "bt4": "7e17f44e26a1ace134e88dad9c54214ed4da0d322778a2e0fd42bfb074e18964",
       "shared": true
     },
     "tools/tag_tournament.py": {
@@ -1594,8 +1724,8 @@
       "shared": true
     },
     "tools/team_assignment.py": {
-      "bt3": "5921da92d6e6433f04fd4c54cac9ccea931f192ea12900cdd3addc73eeea20b7",
-      "bt4": "5921da92d6e6433f04fd4c54cac9ccea931f192ea12900cdd3addc73eeea20b7",
+      "bt3": "2d85c3b1e5fb9e6691a3ffa380dc70a0ee8cd4bc0d4d5e720aab92783ebadbd1",
+      "bt4": "2d85c3b1e5fb9e6691a3ffa380dc70a0ee8cd4bc0d4d5e720aab92783ebadbd1",
       "shared": true
     },
     "tools/team_config_ai.py": {
@@ -1664,8 +1794,8 @@
       "shared": true
     },
     "tools/teammate_revive.py": {
-      "bt3": "74f81cd007394c5d6ba4e08d86c4b1e2b9e7875cf13188135c83a84d8143a4e8",
-      "bt4": "74f81cd007394c5d6ba4e08d86c4b1e2b9e7875cf13188135c83a84d8143a4e8",
+      "bt3": "8c16fc0ec5b042604b75414cf5529811342bc2aaf80806f7e919e8b07dfd5791",
+      "bt4": "8c16fc0ec5b042604b75414cf5529811342bc2aaf80806f7e919e8b07dfd5791",
       "shared": true
     },
     "tools/teammate_revive_ring.py": {
@@ -1703,6 +1833,11 @@
       "bt4": "d21c00fca50e5a021065d9862a4a9fa2a87afed55d75785f0bf2b8103d06e0fb",
       "shared": false
     },
+    "tools/update_check.py": {
+      "bt3": "cd51b0cfbf3ac06999f3c574bb0409846acffedb326a0809ba946926db1f026c",
+      "bt4": "cd51b0cfbf3ac06999f3c574bb0409846acffedb326a0809ba946926db1f026c",
+      "shared": true
+    },
     "tools/vanish_pair_guard.py": {
       "bt3": "ce4de39c2ebdf6415053964cc79340fe1904548b09669a8fb9ff21fa5f66b666",
       "bt4": "ce4de39c2ebdf6415053964cc79340fe1904548b09669a8fb9ff21fa5f66b666",
@@ -1729,8 +1864,8 @@
       "shared": true
     },
     "tools/viewport_hud.py": {
-      "bt3": "a834e02da205aa7cbf3546692d05f88287a187cabf60480790e95313f979db61",
-      "bt4": "422317abf11c2a74bfefa1df57881b447d281b94f0d542bcb097b26437833883",
+      "bt3": "f52dc9b4ead82bb7d785877651e2dd79107b504705168e668bd6ce31aad6a97e",
+      "bt4": "6ba2148fe04d3aff739f0fa3158ef90ed85d93b922cd257d1fca19c5bb7945dc",
       "shared": false
     },
     "tools/viewport_hud_art.py": {

@@ -37,7 +37,7 @@ class EquipmentTests(unittest.TestCase):
         second = kit_spec.make(tables_sha256='a'*64,teams=teams,stage=0)
         self.assertNotEqual(kit_spec.spec_sha(first),kit_spec.spec_sha(second))
         self.assertEqual(kit_ident.KIT_VERSION,kit_spec.KIT)
-        self.assertEqual(kit_ident.PROTOCOL,8)
+        self.assertEqual(kit_ident.PROTOCOL,9)
 
     def test_ownership_ready_and_character_changes_preserve_equipment(self):
         lobby = kit_lobby.Lobby()

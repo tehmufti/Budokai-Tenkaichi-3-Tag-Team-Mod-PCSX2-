@@ -80,4 +80,17 @@ class VoiceTests(unittest.TestCase):
         tick(c);self.assertEqual(len(c.voice_requests),1)
         c.busy=False;tick(c);self.assertEqual(len(c.voice_requests),2)
 
+    def test_plan_lines_play_the_given_line_with_the_given_speaker_and_never_over_another(self):
+        def say(c,role,line,speaker=0):
+            c.r[4:7]=[role,line,speaker];run(c,voices.SAY);return c.r[2]
+        c=machine();tick(c,2);c.busy=False;c.voice_requests=[]
+        self.assertEqual(say(c,0,92),1)
+        self.assertEqual(c.voice_requests,[(0,40,92,100,0)])
+        self.assertEqual(say(c,2,78),0,'the first line still plays')
+        c.busy=False;self.assertEqual(say(c,0,97,49),1)                  # a stand-in speaker: its own voice
+        self.assertEqual(c.voice_requests[-1],(0,49,97,100,0))
+        for line in (0,39,100):
+            c.busy=False;self.assertEqual(say(c,0,line),0,line)          # not a character voice line
+        self.assertEqual(len(c.voice_requests),2)
+
 if __name__=='__main__':unittest.main()

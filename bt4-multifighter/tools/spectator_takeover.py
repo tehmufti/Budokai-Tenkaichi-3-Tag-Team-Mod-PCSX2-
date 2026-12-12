@@ -229,7 +229,7 @@ def payload(previous,automatic=False,revival=True,kernel_scratch=False):
     a.lw(21,19,F['buttons']);a.sw(20,19,F['buttons'])
     a.lw(22,19,F['owned']);a.r(0x2B,8,22,17);a.branch(4,8,0,'next')
     a.lw(9,16,F['human_ports']);a.addiu(8,0,1);a.r(4,8,18,8);a.r(0x24,9,9,8);a.branch(4,9,0,'watch')
-    a.li(8,feed.CONTROL+spec.DEAD);a.r(0,9,0,22,2);a.r(0x2D,8,8,9);a.lw(8,8);a.branch(5,8,0,'watch')
+    a.branch(1,22,0,'watch');a.li(8,feed.CONTROL+spec.DEAD);a.r(0,9,0,22,2);a.r(0x2D,8,8,9);a.lw(8,8);a.branch(5,8,0,'watch')
     if revival:
         # A positive-HP human seat may have just been revived. Merely clearing
         # its spectator lock leaves the living successor camera on whichever

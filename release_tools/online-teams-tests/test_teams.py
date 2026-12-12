@@ -94,7 +94,7 @@ class Spec(unittest.TestCase):
         spec = kit_spec.make(tables_sha256='ab' * 32, mode='teams',
                              teams=[[(29, 1, 0), (25, 0, None)], [(3, 2, 1), (7, 0, None), (9, 1, 5)]],
                              stage=6, bgm=3, native=dict(time=180, com=3, referee=1, destructible=False),
-                             gameplay={}, services=dict(cpu_transform=True), mod_build='x')
+                             gameplay={}, services=dict(cpu_transform=True), mod_build='x', kit='2.4.0')
         self.assertEqual(kit_spec.canonical(spec), TWO_TEAM_TEXT)
         self.assertEqual(kit_spec.spec_sha(spec), TWO_TEAM_SHA)
         self.assertEqual(kit_spec.problems(spec, CATALOG, ('cpu_transform',)), [])
@@ -466,9 +466,15 @@ class HashAndWords(unittest.TestCase):
         plain, plain_sha = kit_match.current_table()
         again, again_sha = kit_match.current_table(kit_spec.make(tables_sha256='x', teams=[[(1, 0, None)],
                                                                                        [(2, 0, None)]], stage=0))
-        self.assertEqual((plain, plain_sha), (again, again_sha))
+        # a two-team room (fusion on by default) adds the online fusion's rows after the same rows (C2d)
+        import netplay_fusion
+        import netplay_core as nc
+        import netplay_view as nv
+        self.assertEqual(again, netplay_state_hash.table_bytes(
+            rows=nc.table_rows('lean', list(nv.hash_rows()) + netplay_fusion.hash_rows())))
+        self.assertNotEqual(again_sha, plain_sha)
         teams, teams_sha = kit_match.current_table(team_spec((2, 2, 2)))
-        rows = netplay_state_hash.squad_rows()
+        rows = list(netplay_state_hash.squad_rows()) + kit_match.tag_rows(team_spec((2, 2, 2)))
         import netplay_core as nc
         import netplay_view as nv
         built = netplay_state_hash.table_bytes(rows=nc.table_rows('lean', list(nv.hash_rows())))

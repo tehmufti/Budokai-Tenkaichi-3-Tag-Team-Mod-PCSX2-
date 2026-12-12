@@ -216,6 +216,8 @@ class DamageTests(unittest.TestCase):
         if not iso.is_file() or native_map.TRANSLATED:self.skipTest('Local identity-layout disc unavailable')
         pack=assets.build_assets(iso);rows=damage.schedules(pack)
         for name,events in rows.items():
+            if name in choreography.PLAN_ONLY:
+                self.assertEqual(events,());continue
             if name=='early_goku_piccolo':
                 self.assertEqual(events,((4,choreography.BEAM_BURST,10000),))
                 continue
@@ -276,6 +278,56 @@ class DamageTests(unittest.TestCase):
         at(c,4,choreography.BEAM_BURST);run(c,damage.FINAL)
         self.assertEqual(c.r[2],0);self.assertEqual(c.native_damage,[])
 
+    def test_plan_special_beam_cannon_sacrifice_and_normal_modes(self):
+        import tag_plan_compile as plan_compile
+        import tag_plans
+        plan_names=('early_goku_piccolo_plan','early_goku_piccolo_plan_piccolo_lead')
+        for name in plan_names:
+            self.assertIn(damage.VARIANTS.index(name),damage.SACRIFICE_VARIANTS)
+        for name in plan_names:
+            plan,_=tag_plans.load(tag_plans.ACTIVE[name])
+            plan_phase=tag_plans.phase(plan)
+            variant=damage.VARIANTS.index(name)
+            for enabled,multiplier,expected in ((True,2000,30000),(False,2000,15000)):
+                with self.subTest(variant=name,sacrifice=enabled):
+                    c,pack=machine(4,hp=1000000,sacrifice=enabled,multiplier=multiplier)
+                    pack['variants'][name]=dict(
+                        phases=[dict(source_frames=plan_phase.source_frames,starts=plan_phase.starts,
+                                     ends=plan_phase.ends,flags=plan_phase.flags)],
+                        damage_rows=plan_compile.damage_rows(plan))
+                    pack['audio_cues'][name]=((),)
+                    c.write(damage.TABLE,damage.table_data(pack))
+                    c.w(c.u(scene.STATE+scene.S['descriptor'])+28,plan_phase.flags)
+                    c.w(tag.CONTROL+tag.C['variant'],variant)
+                    c.w(c.actors[0]+0x9E4,1000000)
+                    run(c,damage.RESET)
+                    self.assertEqual(c.u(damage.STATE+damage.C['magic']),damage.MAGIC)
+                    self.assertEqual(c.u(damage.STATE+damage.C['budget']),expected)
+                    self.assertEqual(c.u(damage.STATE+damage.C['sacrifice']),int(enabled))
+                    events=damage.schedules(pack)[name]
+                    self.assertEqual(len(events),4)
+                    for i,(phase,frame,_) in enumerate(events):
+                        at(c,phase,frame);self.assertEqual(c.r[2],1)
+                        if i<len(events)-1:
+                            self.assertFalse(any(row[0]==c.actors[0] for row in c.native_damage))
+                            self.assertEqual(c.u(damage.STATE+damage.C['goku_loss']),0)
+                        else:
+                            self.assertEqual(c.u(damage.STATE+damage.C['goku_loss']),(expected-1) if enabled else 0)
+                    c.r[4]=0;run(c,scene.FINISH)
+                    self.assertEqual(c.u(damage.STATE+damage.C['finalized']),1)
+                    for index in (0,1):
+                        actor=c.actors[index]
+                        self.assertEqual(c.u(actor+2376),217)
+                        self.assertEqual(c.u(actor+0x1000),4)
+                    self.assertEqual(c.u(c.actors[2]+2376),11)
+                    for index,total in ((0,expected if enabled else 0),(1,expected),(2,0),(3,0)):
+                        self.assertEqual(sum(row[1] for row in c.native_damage if row[0]==c.actors[index]),total)
+                    self.assertEqual(c.u(damage.STATE+damage.C['goku_loss']),expected if enabled else 0)
+                    self.assertEqual(c.u(damage.STATE+damage.C['loss']),expected)
+                    self.assertEqual(c.u(c.actors[0]+0x9E4),1000000-(expected if enabled else 0))
+                    self.assertEqual(c.u(c.actors[1]+0x9E4),1000000-expected)
+                    self.assertTrue(all(row[2]&damage.PLAN_HIT for row in c.native_damage))
+
     def test_rejects_unreviewed_or_late_contact_and_respects_reserved_boundaries(self):
         pack=pack_fixture();phase=pack['audio_cues']['two_ki'][-1]
         pack['audio_cues']['two_ki']=(*pack['audio_cues']['two_ki'][:-1],(*phase,dict(role=2,frame=179,sound_id=73,effect_kind=16)))
@@ -288,3 +340,18 @@ class DamageTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+# These tests are about the scenes the game plays without plans (the old phases, the native special pair, the
+# installer's records of them): the module selects that build itself and restores the environment afterwards, so a
+# plain run of the suite (plans active) checks the same thing.
+import os as _plans_os
+from unittest import mock as _plans_mock
+_PLANS_OFF = _plans_mock.patch.dict(_plans_os.environ, {'TAGTEAM_TAG_PLANS': 'none'})
+
+
+def setUpModule():
+    _PLANS_OFF.start()
+
+
+def tearDownModule():
+    _PLANS_OFF.stop()

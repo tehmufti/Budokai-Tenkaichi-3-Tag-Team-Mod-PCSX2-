@@ -1,7 +1,7 @@
 """Three-actor tag choreography; borrowed poses never dispatch attacks.
 
 The coordinator owns consent/meters; the asset builder owns reviewed clips and
-retarget bind data. Supported offline matches enable this director after
+retarget bind data. Supported matches enable this director after
 native preparation; online matches leave it unarmed. Reviewed disc camera samples retain
 the original shot cuts while a private camera keeps unrelated views separate.
 """
@@ -27,6 +27,7 @@ import tag_rush_recovery as fall_recovery
 import tag_rush_damage as damage_schedule
 import tag_rush_retarget as retarget
 import tag_rush_special_pair as special
+import tag_plan_engine as engine
 import tag_rush_blue_native as blue
 
 START, STEP, FINISH = tag.START, tag.STEP, tag.FINISH
@@ -39,6 +40,9 @@ FX_STEP = FINISH+0xAC0
 RECOVERY, RECOVERY_END = 0x06D0D800, 0x06D0E000
 CONTROL, STATE = tag.CONTROL, tag.MEMBERS_SAVE
 TABLE, STAGING, ADMISSION = CONTROL+0x80, CONTROL+0xA0, CONTROL+0x3A0
+# Scene rows of the plan-only variants (tag_rush_choreography.PLAN_ONLY) sit in the free control words
+# 0x280..0x3A0 (after the meters, before the admission words), as on BT3: 36 rows at most.
+PLAN_ROWS_OFFSET, PLAN_ROWS_END = 0x280, 0x3A0
 ROWS, STRIDE, END = STATE+0x100, 0x200, CONTROL+0x1000
 SCENE_MAGIC = 0x54534331
 # State: signature, phase, local ticks, descriptor base/count/current pointer,
@@ -138,6 +142,9 @@ def common_anchor(a, victim, destination, fail, prefix='anchor'):
     a.label(prefix+'_ready');a.li(8,0x3F800000);a.sw(8,29,destination+12)
 
 
+PLAN_HEIGHT_MAX = 1.25   # a plan scene's height ratio (cast against the reference donor) is capped here
+
+
 def anchor_code():
     """Internal START continuation: reviewed live dimensions, one safe origin.
 
@@ -171,6 +178,12 @@ def anchor_code():
     a.i(49,1,29,0x350);fp.fop(a,0x34,0,1,0);a.branch(17,8,0,'scale_kept');a.i(57,0,29,0x350)
     a.label('scale_kept');a.i(49,1,29,0x354);fp.fop(a,0x34,0,1,2);a.branch(17,8,0,'height_kept');a.i(57,2,29,0x354)
     a.label('height_kept');a.addiu(20,20,1);a.li(8,3);a.branch(5,20,8,'dimensions')
+    # A plan fits its own heights into the arena (tag_plan_engine ENTER): a tall fighter (Burter, twice the reference
+    # height) neither refuses the scene for the old stagings' room rule nor stretches every plan height.
+    a.lw(8,21,28);a.i(12,8,8,assets.PLAN);a.branch(4,8,0,'plan_height_kept')
+    a.i(49,1,29,0x354);fp.fconst(a,2,PLAN_HEIGHT_MAX);fp.fop(a,0x34,0,2,1);a.branch(17,8,0,'plan_height_kept')
+    a.i(57,2,29,0x354)
+    a.label('plan_height_kept')
     # The victim's spot first; a hill, ceiling or wall there falls back to the
     # initiator's, then the helper's spot (all three are within dash reach).
     a.li(20,2)
@@ -185,8 +198,11 @@ def anchor_code():
     data=a.finish();assert len(data)<=FINISH-ANCHOR,len(data);return data
 
 
-def start_code():
+def start_code(opts=None):
     """a0 requester/a1 partner/a2 victim physical indices -> v0 accepted.
+
+    opts (tag_options.hooks, None = today's bytes): with the second input, the pair attack of the side the caller
+    chose (Charge Ki + Triangle + Left / Right).
 
     All resource, identity and queued-contact checks run before actor writes.
     ADMISSION is {byte_flags_pointer, character_count}. The disc-derived flags
@@ -263,13 +279,14 @@ def start_code():
         a.lw(8,29,0x300+k*4);a.r(0,8,0,8,2);a.li(9,core.POINTERS)
         a.r(0x21,8,8,9);a.lw(8,8);a.lw(8,8,12);a.r(0,8,0,8,2)
         a.li(9,core.MODELS);a.r(0x21,8,8,9);a.lw(8,8);a.lw(out,8,12)
-    a.branch(5,24,0,'special_reverse');a.li(8,special.PICCOLO)
-    a.branch(5,25,8,'ordinary_variant');a.jump('special_variant')
-    a.label('special_reverse');a.li(8,special.PICCOLO);a.branch(5,24,8,'ordinary_variant')
-    a.branch(5,25,0,'ordinary_variant');a.lw(8,29,0x300);a.lw(9,29,0x304)
-    a.sw(9,29,0x300);a.sw(8,29,0x304)
-    a.label('special_variant');a.li(20,special.VARIANT)
-    a.label('ordinary_variant')
+    # The second input's Right: the pair's second attack (tag_options SELECT: a Right row of the plan pair table, else
+    # the generic attack of the ki rule); never a plug-in pair or the special pair (BT3's rule).
+    if opts and opts['second']:
+        a.call(opts['SIDE']);a.branch(4,2,0,'left_side')
+        a.move(4,24);a.move(5,25);a.call(opts['SELECT']);a.branch(4,2,0,'blue_selected')
+        a.i(12,20,2,0xFF);a.i(12,8,2,0x100);a.branch(4,8,0,'blue_selected')
+        a.lw(8,29,0x300);a.lw(9,29,0x304);a.sw(9,29,0x300);a.sw(8,29,0x304);a.jump('blue_selected')
+        a.label('left_side')
     # Exact BT4 forms only. Normalize cinematic roles after consent, retaining
     # the coordinator's physical meter owners even when Vegeta initiated.
     for variant,leads,partners in zip(blue.VARIANTS,blue.LEADS,blue.PARTNERS):
@@ -287,21 +304,42 @@ def start_code():
         a.sw(9,29,0x300);a.sw(8,29,0x304)
         a.label(f'blue_forward{variant}');a.li(20,variant);a.jump('blue_selected')
         a.label(f'blue_next{variant}')
+    # Pair attacks played from plans (tag_plans.PAIRS, BT4 ids): after BT4's own plug-in pairs, before today's
+    # special pair. The variant and, when the plan's lead is the partner, the two attacker rows swapped.
+    a.move(4,24);a.move(5,25);a.call(opts['SELECT'] if opts and opts['second'] else engine.SELECT);a.branch(4,2,0,'no_plan_pair')
+    a.i(12,20,2,0xFF);a.i(12,8,2,0x100);a.branch(4,8,0,'blue_selected')
+    a.lw(8,29,0x300);a.lw(9,29,0x304);a.sw(9,29,0x300);a.sw(8,29,0x304);a.jump('blue_selected')
+    a.label('no_plan_pair')
+    a.branch(5,24,0,'special_reverse');a.li(8,special.PICCOLO)
+    a.branch(5,25,8,'ordinary_variant');a.jump('special_variant')
+    a.label('special_reverse');a.li(8,special.PICCOLO);a.branch(5,24,8,'ordinary_variant')
+    a.branch(5,25,0,'ordinary_variant');a.lw(8,29,0x300);a.lw(9,29,0x304)
+    a.sw(9,29,0x300);a.sw(8,29,0x304)
+    a.label('special_variant');a.li(20,special.VARIANT)
+    a.label('ordinary_variant')
     a.label('blue_selected')
     a.lw(8,19,tag.C['scene_table']);a.li(9,TABLE);a.branch(5,8,9,'reject')
     for variant,offset in ((special.VARIANT,special.TABLE_OFFSET),*zip(blue.VARIANTS,blue.TABLE_OFFSETS)):
         a.li(9,variant);a.branch(5,20,9,f'table_next{variant}')
         a.li(8,CONTROL+offset);a.jump('selected_table');a.label(f'table_next{variant}')
-    a.label('ordinary_table');a.r(0,9,0,20,3);a.r(0x21,8,8,9)
+    a.label('ordinary_table')
+    first=len(choreography.VARIANTS)-len(choreography.PLAN_ONLY)
+    a.i(11,9,20,first);a.branch(5,9,0,'old_table');a.li(8,CONTROL+PLAN_ROWS_OFFSET-8*first)
+    a.label('old_table');a.r(0,9,0,20,3);a.r(0x21,8,8,9)
     a.label('selected_table');a.lw(21,8);a.lw(25,8,4)
-    a.addiu(9,25,-5);a.i(11,9,9,choreography.MAX_PHASES-4);a.branch(4,9,0,'reject');a.sw(25,29,0x318)
+    a.addiu(9,25,-1);a.i(11,9,9,choreography.MAX_PHASES);a.branch(4,9,0,'reject');a.sw(25,29,0x318)
     a.li(8,assets.BASE);a.r(0x2B,9,21,8);a.branch(5,9,0,'reject')
     a.r(0,9,0,25,6);a.r(0x21,9,21,9);a.li(8,assets.END);a.r(0x2B,9,8,9);a.branch(5,9,0,'reject')
+    # Fewer than five phases only for a plan-driven variant (one phase holds its whole scene).
+    a.i(11,9,25,5);a.branch(4,9,0,'count_checked');a.lw(8,21,28);a.i(12,8,8,assets.PLAN);a.branch(4,8,0,'reject')
+    a.label('count_checked')
     # Every phase pointer/header is checked, not just the first phase.
     a.move(22,21);a.move(23,0)
     a.label('descriptor');a.lw(8,22);a.addiu(8,8,-1);a.i(11,9,8,3600);a.branch(4,9,0,'reject')
     a.lw(8,22,56);a.li(9,60);a.branch(5,8,9,'reject')
     a.lw(10,22,60);full.pointer(a,10,12,'reject')
+    # A plan phase carries no clips: the plan player loads its own.
+    a.lw(8,22,28);a.i(12,8,8,assets.PLAN);a.branch(5,8,0,'plan_descriptor')
     for k in range(3):
         a.lw(11,22,4+4*k)
         if k==1:a.branch(4,11,0,f'no_clip{k}')
@@ -309,17 +347,27 @@ def start_code():
         a.li(9,0xC000);a.r(0x2B,9,9,8);a.branch(5,9,0,'reject')
         a.lw(8,10,4*k);full.pointer(a,8,2400,'reject',temp=11,test=9)
         if k==1:a.label(f'no_clip{k}')
+    a.label('plan_descriptor')
     a.addiu(22,22,64);a.addiu(23,23,1);a.branch(5,23,25,'descriptor')
+    # A plan-driven variant needs its compiled plan, sampled for this disc's tick rate.
+    a.lw(8,21,28);a.i(12,8,8,assets.PLAN);a.branch(4,8,0,'plan_checked')
+    a.li(8,0x65);a.sw(8,19,tag.C['start_check']);a.move(4,20);a.call(engine.CHECK);a.branch(4,2,0,'reject')
+    a.label('plan_checked')
     a.li(8,0x61);a.sw(8,19,tag.C['start_check'])
     a.li(12,STAGING);a.lw(12,12);full.pointer(a,12,4*choreography.MAX_PHASES*16,'reject')
-    a.li(22,0);a.li(10,TABLE)
+    # Staging rows lie in variant order: the selected variant's start = every earlier variant's phases (a plan-only
+    # variant that is switched off has none; every other one at least one).
+    a.li(22,0)
     a.label('previous_staging');a.branch(4,22,20,'staging_base')
+    a.li(10,TABLE);a.r(0,9,0,22,3);a.r(0x21,10,10,9)
     for variant,offset in ((special.VARIANT,special.TABLE_OFFSET),*zip(blue.VARIANTS,blue.TABLE_OFFSETS)):
         a.li(9,variant);a.branch(5,22,9,f'previous_next{variant}')
-        a.li(10,CONTROL+offset);a.jump('previous_table_ready');a.label(f'previous_next{variant}')
-    a.label('previous_table_ready')
-    a.lw(9,10,4);a.addiu(8,9,-5);a.i(11,8,8,choreography.MAX_PHASES-4);a.branch(4,8,0,'reject')
-    a.r(0,9,0,9,4);a.r(0x21,12,12,9);a.addiu(10,10,8);a.addiu(22,22,1);a.jump('previous_staging')
+        a.li(10,CONTROL+offset);a.label(f'previous_next{variant}')
+    a.i(11,9,22,first);a.branch(4,9,0,'previous_plan')
+    a.lw(9,10,4);a.addiu(8,9,-1);a.i(11,8,8,choreography.MAX_PHASES);a.branch(4,8,0,'reject');a.jump('previous_add')
+    a.label('previous_plan');a.r(0,9,0,22,3);a.li(10,CONTROL+PLAN_ROWS_OFFSET-8*first);a.r(0x21,10,10,9)
+    a.lw(9,10,4);a.i(11,8,9,choreography.MAX_PHASES+1);a.branch(4,8,0,'reject')
+    a.label('previous_add');a.r(0,9,0,9,4);a.r(0x21,12,12,9);a.addiu(22,22,1);a.jump('previous_staging')
     a.label('staging_base')
     a.sw(12,29,0x314);a.move(22,0)
     a.label('staging');finite(a,12,(0,4,8,12),'reject');a.addiu(12,12,16)
@@ -412,6 +460,9 @@ def step_code():
     a.r(0,8,0,18,6);a.lw(19,17,S['base']);a.r(0x21,19,19,8);a.sw(19,17,S['descriptor'])
     a.lw(8,17,S['entered']);a.branch(4,8,18,'animate')
     a.sw(18,17,S['entered']);a.sw(0,17,S['ticks']);a.move(20,0);a.li(21,ROWS)
+    a.lw(8,19,28);a.i(12,8,8,assets.PLAN);a.branch(4,8,0,'plan_entered')
+    a.li(8,engine.CHECKS['enter']);a.sw(8,16,tag.C['end_check']);a.call(engine.ENTER);a.branch(4,2,0,'cancel')
+    a.label('plan_entered')
     a.lw(8,19,28);a.i(12,8,8,blue.FLAG);a.branch(4,8,0,'split_done')
     a.li(8,blue.INTRO);a.branch(5,18,8,'split_done');a.li(8,13);a.sw(8,16,tag.C['end_check']);a.call(blue.SPLIT);a.branch(4,2,0,'cancel')
     a.label('split_done')
@@ -453,10 +504,18 @@ def step_code():
     a.sw(0,22,2420);a.sw(0,23,3200);a.li(8,1);a.sw(8,21,R['borrowed'])
     a.label('phase_next');a.addiu(20,20,1);a.addiu(21,21,STRIDE);a.li(8,3);a.branch(5,20,8,'phase')
     a.label('animate');a.move(20,0);a.li(21,ROWS)
-    a.lw(8,17,S['ticks']);a.addiu(8,8,1);a.sw(8,17,S['ticks'])
+    # A plan may hold the scene clock: a hitstop freezes poses, roots and the camera path.
+    a.lw(8,19,28);a.i(12,8,8,assets.PLAN);a.branch(4,8,0,'clock_runs')
+    a.call(engine.CLOCK);a.branch(5,2,0,'clock_runs');a.lw(8,17,S['ticks']);a.jump('clock_held')
+    a.label('clock_runs');a.lw(8,17,S['ticks']);a.addiu(8,8,1);a.sw(8,17,S['ticks'])
+    a.label('clock_held')
     a.emit((17<<26)|(4<<21)|(8<<16)|(20<<11));a.emit((17<<26)|(20<<21)|(20<<11)|(20<<6)|32)
     fp.fconst(a,21,60.0/ACTOR_HZ);fp.fop(a,2,20,20,21)
     a.label('pose');a.lw(22,21,R['actor']);a.lw(23,21,R['model'])
+    a.lw(8,19,28);a.i(12,8,8,assets.PLAN);a.branch(4,8,0,'ordinary_pose')
+    a.li(8,engine.CHECKS['pose']);a.sw(8,16,tag.C['end_check']);a.move(4,20);a.move(5,21);a.call(engine.POSE)
+    a.branch(4,2,0,'cancel');a.jump('pose_next')
+    a.label('ordinary_pose')
     a.li(8,6);a.sw(8,16,tag.C['end_check']);a.move(4,20);a.move(5,21);a.call(native_pose.TICK)
     a.li(8,1);a.branch(4,2,8,'pose_next');a.branch(5,2,0,'cancel')
     a.lw(8,19,28);a.i(12,8,8,assets.CUSTOM_FINISHER);a.branch(5,8,0,'authored_pose')
@@ -476,7 +535,11 @@ def step_code():
     a.label('pose_next');a.addiu(20,20,1);a.addiu(21,21,STRIDE);a.li(8,3);a.branch(5,20,8,'pose')
     a.lw(8,19,28);a.i(12,8,8,assets.CUSTOM_FINISHER);a.branch(5,8,0,'aligned')
     a.li(8,8);a.sw(8,16,tag.C['end_check']);a.call(ALIGN);a.branch(4,2,0,'cancel');a.jump('placement_finished')
-    a.label('aligned');a.lw(8,19,28);a.i(12,8,8,blue.FLAG);a.branch(4,8,0,'ordinary_placement')
+    a.label('aligned');a.lw(8,19,28);a.i(12,8,8,assets.PLAN);a.branch(4,8,0,'paired_placement')
+    # A plan: one overlap guard after all three poses.
+    a.li(8,engine.CHECKS['separate']);a.sw(8,16,tag.C['end_check']);a.call(engine.SEPARATE);a.branch(4,2,0,'cancel')
+    a.jump('placement_finished')
+    a.label('paired_placement');a.lw(8,19,28);a.i(12,8,8,blue.FLAG);a.branch(4,8,0,'ordinary_placement')
     # Authored paired scenes: one overlap guard after all three poses.
     a.li(8,15);a.sw(8,16,tag.C['end_check']);a.call(blue.SEPARATE);a.branch(4,2,0,'cancel');a.jump('placement_finished')
     a.label('ordinary_placement')
@@ -486,6 +549,9 @@ def step_code():
     a.li(8,10);a.sw(8,16,tag.C['end_check']);a.call(FX_STEP);a.branch(4,2,0,'cancel')
     a.call(audio.TICK)
     a.li(8,11);a.sw(8,16,tag.C['end_check']);a.call(damage_schedule.TICK);a.branch(4,2,0,'cancel')
+    a.lw(8,19,28);a.i(12,8,8,assets.PLAN);a.branch(4,8,0,'paired_camera')
+    a.li(8,engine.CHECKS['camera']);a.sw(8,16,tag.C['end_check']);a.call(engine.CAMERA);a.branch(4,2,0,'cancel')
+    a.jump('camera_ready');a.label('paired_camera')
     a.lw(8,19,28);a.i(12,8,8,blue.FLAG);a.branch(4,8,0,'ordinary_camera')
     a.li(8,16);a.sw(8,16,tag.C['end_check']);a.call(blue.CAMERA_STEP);a.branch(4,2,0,'cancel');a.jump('camera_ready');a.label('ordinary_camera')
     # Disc-authored shots use the real lead root and the same phase clock as
@@ -534,14 +600,20 @@ def step_code():
 
 
 def sacrifice_hold(a,fail):
-    """Fall through only for the restraint variant whose Goku took sacrifice HP.
+    """Identify the restraint holder, independently of the self-damage option.
 
     Uses the simulated damage receipt alone (lockstep-safe); t0..t2 scratch.
     """
-    a.li(8,CONTROL);a.lw(8,8,tag.C['variant']);a.li(9,special.VARIANT);a.branch(5,8,9,fail)
+    ok=f'sacrifice_hold_{len(a.words)}'
+    a.li(8,CONTROL);a.lw(8,8,tag.C['variant'])
+    for v in damage_schedule.SACRIFICE_VARIANTS:a.li(9,v);a.branch(4,8,9,ok)
+    a.jump(fail);a.label(ok)
     a.li(8,damage_schedule.STATE);a.lw(9,8);a.li(10,damage_schedule.MAGIC);a.branch(5,9,10,fail)
-    a.lw(9,8,damage_schedule.C['sacrifice']);a.li(10,1);a.branch(5,9,10,fail)
+    a.lw(9,8,damage_schedule.C['sacrifice'])
+    a.li(10,CONTROL);a.lw(10,10,tag.C['sacrifice_enabled']);a.branch(5,9,10,fail)
+    a.branch(4,9,0,ok+'_hold')
     a.lw(9,8,damage_schedule.C['goku_loss']);a.branch(6,9,0,fail)
+    a.label(ok+'_hold')
 
 
 def goku_idle_fallback(a,done,prefix):
@@ -565,6 +637,7 @@ def finish_code():
     # Diagnostics only: the caller that first ended this scene.
     a.lw(8,17,S['retiring']);a.branch(5,8,0,'site_kept');a.sw(31,16,tag.C['end_site']);a.label('site_kept')
     a.lw(8,17,S['cancelled']);a.r(0x25,18,18,8);a.sw(18,17,S['cancelled'])
+    a.lw(8,17,S['retiring']);a.branch(5,8,0,'plan_stopped');a.call(engine.STOP);a.label('plan_stopped')
     a.lw(8,17,S['retiring']);a.branch(5,8,0,'aura_retired')
     a.lw(8,17,S['descriptor']);a.lw(8,8,28);a.i(12,8,8,blue.FLAG);a.branch(4,8,0,'aura_retired')
     a.call(blue.AURA_STOP);a.label('aura_retired')
@@ -604,7 +677,8 @@ def finish_code():
     a.label('endpoints');identity(a,21,'end_next','end')
     copy_words(a,21,R['original'],21,R['end'],16)
     a.lw(8,21,R['borrowed']);a.branch(4,8,0,'end_next')
-    a.lw(8,17,S['descriptor']);a.lw(8,8,28);a.i(12,8,8,blue.FLAG);a.branch(4,8,0,'ordinary_endpoint')
+    # A plan placed the real roots itself too: the fighters are handed back where it left them.
+    a.lw(8,17,S['descriptor']);a.lw(8,8,28);a.i(12,8,8,blue.FLAG|assets.PLAN);a.branch(4,8,0,'ordinary_endpoint')
     copy_words(a,23,2384,21,R['end'],16);a.jump('end_next');a.label('ordinary_endpoint')
     a.lw(10,23,3436+4*2);full.pointer(a,10,80,'end_next');finite(a,10,(64,68,72),'end_next')
     for off in range(0,12,4):
@@ -626,7 +700,7 @@ def finish_code():
     # A successful victim stays in its hit pose until damage and native fall
     # admission below. Attackers and aborted scenes restore their own idle.
     a.li(8,2);a.branch(4,20,8,'restore_victim')
-    # A sacrifice-damaged Goku likewise keeps his held action until the
+    # The restraint holder likewise keeps his held action until the
     # native fall below. Native idle would drop him (not flying) into the
     # ordinary airborne action, whose update replaces the fall request.
     a.branch(5,20,0,'restore_idle');a.branch(5,18,0,'restore_idle')
@@ -640,12 +714,19 @@ def finish_code():
     # explicit native animation start rebuilds that decoded pose from our own
     # restored animation directory even when the dispatcher takes that shortcut.
     a.move(4,22);a.lw(5,21,R['idle_animation'])
-    a.emit((17<<26)|(4<<21)|(12<<11));a.call(A(0x1C3E60))
+    a.emit((17<<26)|(4<<21)|(12<<11))
+    # After a completed plan the fighter eases from its last pose into its idle instead of snapping.
+    a.branch(5,18,0,'idle_snap');a.lw(8,21,engine.END_FACING);a.li(9,engine.MAGIC);a.branch(5,8,9,'idle_snap')
+    fp.fconst(a,12,.2)
+    a.label('idle_snap');a.call(A(0x1C3E60))
     a.label('restore_place')
     a.addiu(6,21,R['rotation']);a.branch(5,18,0,'restore_facing_ready')
+    # ...and keeps the facing the plan gave it (the same row words the paired scenes use).
+    assert (engine.END_FACING,engine.END_ROTATION)==(blue.END_FACING,blue.END_ROTATION) and engine.MAGIC!=blue.MAGIC
+    a.lw(8,21,engine.END_FACING);a.li(9,engine.MAGIC);a.branch(4,8,9,'restore_authored_facing')
     a.lw(8,16,tag.C['variant']);a.li(9,6);a.branch(5,8,9,'restore_facing_ready')
     a.lw(8,21,blue.END_FACING);a.li(9,blue.MAGIC);a.branch(5,8,9,'restore_facing_ready')
-    a.addiu(6,21,blue.END_ROTATION)
+    a.label('restore_authored_facing');a.addiu(6,21,blue.END_ROTATION)
     a.label('restore_facing_ready');a.move(4,22);a.addiu(5,21,R['end']);a.call(safety.PLACE)
     a.branch(5,2,0,'placed')
     # Invalid live terrain leaves the last safe original position as fallback.
@@ -662,6 +743,8 @@ def finish_code():
     a.r(0x2A,8,8,20);a.branch(5,8,0,'victim_hurt')
     a.li(8,damage_schedule.STATE);a.lw(8,8,damage_schedule.C['loss']);a.branch(4,8,0,'victim_idle')
     a.label('victim_hurt')
+    # A standing final key is a camera pose only. Hand every confirmed
+    # hit back to the normal fall / mash recovery, regardless of that pose.
     a.move(4,21);a.lw(8,17,S['descriptor']);a.lw(5,8,28);a.call(fall_recovery.BEGIN)
     a.branch(5,2,0,'completed')
     # A native transition already chosen during handoff takes precedence.
@@ -670,9 +753,8 @@ def finish_code():
     a.label('victim_idle');native_idle(a,22);a.move(4,22);a.lw(5,21,R['idle_animation'])
     a.emit((17<<26)|(4<<21)|(12<<11));a.call(A(0x1C3E60))
     a.label('completed')
-    # The restraint variant can deliberately take Goku's HP as well. Give
-    # only that authenticated, actually damaged body the same native fall;
-    # an invulnerable or replaced Goku and the no-sacrifice option stay idle.
+    # Goku falls with the victim. The self-damage switch only changes HP.
+    # Preserve a scenario veto or a replacement body during the handoff.
     sacrifice_hold(a,'count_completed')
     a.li(8,damage_schedule.STATE);a.lw(9,8,damage_schedule.C['finalized'])
     a.li(10,1);a.branch(5,9,10,'goku_unfallen')
@@ -725,8 +807,11 @@ def finish_code():
 def fx_step_code():
     """Internal STEP continuation; native FX own their updates/retirement."""
     a=Assembler(FX_BODY);tag.save(a)
+    a.lw(18,19,28);a.i(12,8,18,assets.PLAN);a.branch(4,8,0,'paired_fx')
+    a.li(8,CONTROL);a.li(9,engine.CHECKS['cues']);a.sw(9,8,tag.C['end_check']);a.call(engine.CUES);a.jump('done')
+    a.label('paired_fx')
     # Authored paired scenes keep one emitter per role across phases.
-    a.lw(18,19,28);a.i(12,8,18,blue.FLAG);a.branch(4,8,0,'generic_fx')
+    a.i(12,8,18,blue.FLAG);a.branch(4,8,0,'generic_fx')
     a.call(blue.FX);a.jump('done')
     a.label('generic_fx')
     a.i(12,8,18,assets.BEAM_LEAD|assets.BEAM_PARTNER);a.branch(4,8,0,'update')
@@ -871,18 +956,25 @@ def recovery_code():
     a.label('done');tag.restore(a,2);a.jr();data=a.finish();assert len(data)<=RECOVERY_END-RECOVERY,len(data);return data
 
 
-def pieces():
+def pieces(opts=None):
     import tag_rush_approach as approach
     import tag_rush_full_nelson_native as nelson
     assert audio.END<=RECOVERY and RECOVERY_END<=safety.STATE
     jump=lambda destination:struct.pack('<2I',0x08000000|(destination>>2),0)
-    result=[(START,jump(START_BODY)),(START_BODY,start_code()),(STEP,jump(STEP_BODY)),(STEP_BODY,step_code()),
+    result=[(START,jump(START_BODY)),(START_BODY,start_code(opts)),(STEP,jump(STEP_BODY)),(STEP_BODY,step_code()),
             (ANCHOR,anchor_code()),(FINISH,jump(FINISH_BODY)),(FINISH_BODY,finish_code()),(FX_STEP,jump(FX_BODY)),(FX_BODY,fx_step_code()),
             (ALIGN,jump(special.ALIGN_BODY)),(special.ALIGN_BODY,align_code()),(STATE,bytes(END-STATE)),(RECOVERY,recovery_code())]+shots.pieces()+staging.pieces()+native_pose.pieces()+fall_recovery.pieces()+damage_schedule.pieces()+retarget.pieces()+nelson.pieces()
     result+=blue.pieces()
     result.sort()
     for (p,b),(q,_) in zip(result,result[1:]):assert p+len(b)<=q,(hex(p),len(b),hex(q))
-    return result+approach.pieces()
+    assert engine.FLAG==assets.PLAN
+    import tag_plan_realbomb as realbomb   # the plan's Spirit Bomb as the maker's own (its own reservation)
+    return result+approach.pieces(opts)+engine.pieces()+realbomb.pieces()
+
+
+def _option_hooks(settings):
+    import tag_options
+    return tag_options.hooks(settings)
 
 
 def installation(pack, roster=None, settings=None, *, local_playtest=False, reviewed_assets=False):
@@ -904,10 +996,13 @@ def installation(pack, roster=None, settings=None, *, local_playtest=False, revi
                 camera_asset.get('actor_hz')!=ACTOR_HZ or camera_asset.get('reviewed') is not True):
             raise ValueError('Unreviewed tag rush camera samples')
         words[shots.TABLE_OFFSET]=camera_asset['table_address'];words[shots.MAGIC_OFFSET]=shots.MAGIC
+    first=len(choreography.VARIANTS)-len(choreography.PLAN_ONLY)
     for index,name in enumerate(variants):
+        if name in choreography.PLAN_ONLY and name not in pack['variants']:continue
         row=pack['variants'][name]
         at=(blue.TABLE_OFFSETS[blue.NAMES.index(name)] if name in blue.NAMES else
-            special.TABLE_OFFSET if name==special.NAME else 0x80+8*index)
+            special.TABLE_OFFSET if name==special.NAME else 0x80+8*index if index<first else PLAN_ROWS_OFFSET+8*(index-first))
+        assert at+8<=PLAN_ROWS_END
         words[at]=row['address'];words[at+4]=row['count']
     import tag_rush_approach as approach
     import tag_rush_voices as voices
@@ -916,7 +1011,8 @@ def installation(pack, roster=None, settings=None, *, local_playtest=False, revi
     mutable=[(STATE,END),(effects.CONTROL,effects.END),(audio.STATE,audio.END),
              (audio_queue.STATE,audio_queue.END),
              (approach.STATE,approach.END),(launch.STATE,launch.END),(voices.STATE,voices.END),
-             (fall_recovery.STATE,fall_recovery.END),(damage_schedule.STATE,damage_schedule.END)]
+             (fall_recovery.STATE,fall_recovery.END),(damage_schedule.STATE,damage_schedule.END),
+             (engine.STATE,engine.STATE+engine.STATE_SIZE)]
     if pack.get('beam_asset',{}).get('color_plan'):
         import tag_rush_colors as colors
         mutable.append((colors.STORAGE,colors.STORAGE_END))
@@ -925,5 +1021,6 @@ def installation(pack, roster=None, settings=None, *, local_playtest=False, revi
         'Native beam descriptors, emitted visuals and retirement require a live match check before arming.',
         'The native paired-body alignment and phase staging require an in-game appearance review.',
         'Disc-authored camera shots, retargeting, impact effects and sound cues still need review.'],
-        blocks=pieces()+effects.pieces(pack.get('beam_asset'))+audio.pieces(pack)+[(damage_schedule.TABLE,damage_schedule.table_data(pack))],
+        blocks=pieces(_option_hooks(settings))+effects.pieces(pack.get('beam_asset'))+audio.pieces(pack)+[(damage_schedule.TABLE,damage_schedule.table_data(pack)),
+                                                                                                   (damage_schedule.BUDGETS,damage_schedule.budget_data(settings))],
         mutable_ranges=mutable, control_words=words)

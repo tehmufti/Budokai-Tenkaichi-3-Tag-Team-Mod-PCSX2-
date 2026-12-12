@@ -33,11 +33,12 @@ def normalize_teams(teams):
     """Keep selected metadata bounded; portrait paths come from local assets."""
     if not isinstance(teams,(list,tuple)) or len(teams)>2:raise ValueError('Expected up to two selected teams')
     result=[];sides=set()
+    max_per_side = 30 if any(isinstance(t, dict) and 'rumble' in t for t in teams) else 6
     for team in teams:
         side=team.get('side')
         if side not in (0,1) or side in sides:raise ValueError('Invalid or duplicate team side')
         sides.add(side);fighters=team.get('fighters',team.get('members',[]))
-        if not isinstance(fighters,(list,tuple)) or not 1<=len(fighters)<=6:
+        if not isinstance(fighters,(list,tuple)) or not 1<=len(fighters)<=max_per_side:
             raise ValueError('Loading presentation supports one to six members per team')
         entries=[]
         for fighter in fighters:
@@ -53,11 +54,22 @@ def normalize_teams(teams):
                 info=dict(info,player=player)
             if 'team' in fighter:
                 # Team Battle with three to five teams: the fighter's team (0..4), shown by its colour.
-                team=fighter['team']
-                if type(team)is not int or not 0<=team<=4:raise ValueError('Invalid loading team')
-                info=dict(info,team=team)
+                team_id=fighter['team']
+                if type(team_id)is not int or not 0<=team_id<=4:raise ValueError('Invalid loading team')
+                info=dict(info,team=team_id)
             entries.append(info)
-        result.append(dict(side=side,fighters=entries))
+        item=dict(side=side,fighters=entries)
+        if isinstance(team.get('rumble'),dict):
+            rm=team['rumble']
+            item['rumble']=dict(
+                variant=rm.get('variant','ffa') if rm.get('variant') in ('ffa','teams') else 'ffa',
+                elimination=rm.get('elimination','ko') if rm.get('elimination') in ('ko','ko_ringout','ringout') else 'ko',
+                humans=int(rm.get('humans',0)) if 0<=int(rm.get('humans',0))<=4 else 0,
+                start=int(rm.get('start',4)),
+                entry_seconds=int(rm.get('entry_seconds',30)),
+                min_field=int(rm.get('min_field',2)),
+            )
+        result.append(item)
     return sorted(result,key=lambda item:item['side'])
 
 

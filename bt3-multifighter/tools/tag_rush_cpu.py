@@ -1,4 +1,4 @@
-"""Offline CPU tags reuse the native ultimate candidate and decision pipeline.
+"""CPU tags reuse the native ultimate candidate and decision pipeline.
 
 Only ultimate readiness, its native decision, and the AI output tail are wrapped.
 The native candidate categories, distances, difficulty roll, ultimate bias,
@@ -18,15 +18,15 @@ PAUSED_GATE, OUTPUT_IDENTITY = BASE+0x5800, BASE+0x6000
 CURRENT_ACTION = BASE+0x7000
 VICTIM_ELIGIBLE = BASE+0x7800
 ULTIMATE = 0x224  # Native AI logical Charge + Ki attack + Down.
-NETPLAY_CONTROL, NETPLAY_MAGIC = 0x07B01000, 0x4E504631
+NETPLAY_CONTROL, NETPLAY_MAGIC = 0x07B01000, 0x4E504331
 
 
 def identify_code(base=IDENTIFY, *, output=False):
     """a0 current AI logical role -> v0 captured CPU actor, v1 physical ID."""
     a=Assembler(base);tag.save(a);a.move(16,4)
     a.call(PAUSED_GATE if output else tag.GATE);a.branch(4,2,0,'no')
-    a.li(8,NETPLAY_CONTROL);a.lw(9,8);a.li(10,NETPLAY_MAGIC);a.branch(5,9,10,'offline')
-    a.lw(9,8,4);a.branch(5,9,0,'no');a.label('offline')
+    import tag_rush_bootstrap
+    tag_rush_bootstrap.emit_admission(a,'no')
     # This runs within the native private AI slice, where only logical 0/1
     # are meaningful. Resolve through its authenticated captured alias pair.
     a.i(11,8,16,2);a.branch(4,8,0,'no');a.li(8,tag.core.PAIR)
@@ -42,17 +42,19 @@ def identify_code(base=IDENTIFY, *, output=False):
     b=a.finish();assert len(b)<=ELIGIBLE-IDENTIFY;return b
 
 
-def ready_code():
+def ready_code(opts=None):
     """a0 AI logical role -> v0=1 only with a fully eligible three-person cast.
 
     A human teammate may be the candidate, but this is only permission to
     OFFER. The ordinary coordinator still requires that human's input.
+    opts (tag_options.hooks): with a cost, both ELIGIBLE checks also need the fighter to afford it.
     """
+    eligible=opts['CPU_ELIGIBLE'] if opts and opts['cost'] else ELIGIBLE
     a=Assembler(READY);tag.save(a);a.call(IDENTIFY);a.branch(4,2,0,'no');a.move(16,3)
     a.li(17,tag.CONTROL)
     for field in ('active','approaching'):
         a.lw(8,17,tag.C[field]);a.branch(5,8,0,'no')
-    a.move(4,16);a.call(ELIGIBLE);a.branch(4,2,0,'no');a.move(18,3)
+    a.move(4,16);a.call(eligible);a.branch(4,2,0,'no');a.move(18,3)
     squads=tag.modes.squad_feature('tag_attacks')
     if squads:
         a.i(11,8,18,tag.modes.ENGINE_ACTORS);a.branch(4,8,0,'no');tag.modes.emit_enemy(a,16,18,'no','ready_victim')
@@ -66,7 +68,7 @@ def ready_code():
     a.lw(22,17,tag.C['count'])
     a.label('scan');a.r(0x2B,8,21,22);a.branch(4,8,0,'no');a.branch(4,21,16,'next')
     if squads:tag.modes.emit_ally(a,21,16,'next')
-    a.move(4,21);a.call(ELIGIBLE);a.branch(4,2,0,'next');a.branch(5,3,18,'next')
+    a.move(4,21);a.call(eligible);a.branch(4,2,0,'next');a.branch(5,3,18,'next')
     a.li(8,tag.METERS);a.r(0,9,0,21,5);a.r(0x21,8,8,9);a.lw(8,8,tag.T['charge'])
     a.r(0x2B,8,8,20);a.branch(4,8,0,'yes')
     a.label('next');a.addiu(21,21,1 if squads else 2);a.jump('scan')
@@ -187,9 +189,9 @@ def hooks():
             (A(0x1B6CF8),_jump(A(0x208198)),_jump(OUTPUT)))
 
 
-def pieces():
+def pieces(opts=None):
     return [(IDENTIFY,identify_code()),(ELIGIBLE,tag.eligible_code(ELIGIBLE,ai_alias=True)),
-            (READY,ready_code()),(POWER,power_code()),(PROBABILITY,power_code(PROBABILITY,True)),
+            (READY,ready_code(opts)),(POWER,power_code()),(PROBABILITY,power_code(PROBABILITY,True)),
             (COST,cost_code()),(OUTPUT,output_code()),(DECIDE,decide_code()),
             (PAUSED_GATE,tag.gate_code(PAUSED_GATE,allow_manager_pause=True)),
             (OUTPUT_IDENTITY,identify_code(OUTPUT_IDENTITY,output=True)),

@@ -489,7 +489,7 @@ class PrivateBuilderServiceGuards(unittest.TestCase):
         self.recorder = Mock(return_value=SimpleNamespace())
         self.menu = SimpleNamespace(Controller=Mock(return_value=SimpleNamespace(
             team_menu=SimpleNamespace(), tournament=SimpleNamespace(panel=SimpleNamespace()),
-            gauntlet=SimpleNamespace(panel=SimpleNamespace()))))
+            gauntlet=SimpleNamespace(panel=SimpleNamespace()), rumble=SimpleNamespace(panel=SimpleNamespace()))))
 
     def source(self, filename):
         return (ROOT / 'bt3-multifighter/tools' / filename).read_text(encoding='utf-8-sig')
@@ -542,6 +542,7 @@ class PrivateBuilderServiceGuards(unittest.TestCase):
         self.assertIsNone(watcher.mode_menu.tournament.hub)
         self.assertIsNone(watcher.mode_menu.tournament.panel.hub)
         self.assertIsNone(watcher.mode_menu.gauntlet.panel.hub)
+        self.assertIsNone(watcher.mode_menu.rumble.panel.hub)
         self.assertIsNotNone(watcher.preparation_lock)
         self.assertEqual(watcher.state, 'MENU')
 
@@ -569,6 +570,7 @@ class PrivateBuilderServiceGuards(unittest.TestCase):
                          team_assignment=SimpleNamespace(Controller=lambda: object()),
                          tag_tournament=SimpleNamespace(Controller=lambda: object()),
                          gauntlet_mode=SimpleNamespace(Controller=lambda: object()),
+                         rumble_mode=SimpleNamespace(Controller=lambda: object()),
                          squad_setup=SimpleNamespace(Controller=lambda: object()),
                          scenario_menu=SimpleNamespace(Controller=lambda settings: object()))
         with patch.dict(sys.modules, {'native_menu_texture': None}):

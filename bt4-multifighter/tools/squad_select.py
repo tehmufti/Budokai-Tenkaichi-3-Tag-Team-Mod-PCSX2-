@@ -26,6 +26,7 @@ from regional import MENU_ACCEPT
 GUARD, DRAW, DATA, END = 0x06642000, 0x06643000, 0x06644000, 0x06660000
 CONTROL, MAGIC = guard.CONTROL, guard.MAGIC
 VALID, ROWS, TEAM_OF = 0x160, 0x164, 0x168                    # native_mode_menu.SQUAD_VALID / _ROWS / _TEAM_OF
+RUMBLE_VALID, RUMBLE_ROWS = 0xE4, 0xE8                         # native_mode_menu.RUMBLE_CAP_VALID / _ROWS
 SOUND = guard.SOUND
 CHIP = (24, 13)                                                # pixels
 DIGITS = {1: ('010', '110', '010', '010', '111'), 2: ('111', '001', '111', '100', '111'),
@@ -40,8 +41,13 @@ def guard_code():
     for i, r in enumerate((8, 9, 10)): a.i(31, r, 29, i*16)
     a.li(8, guard.CALLER); a.branch(5, 4, 8, 'quick_done')
     a.li(8, CONTROL); a.lw(9, 8); a.li(10, MAGIC); a.branch(5, 9, 10, 'quick_done')
-    a.lw(9, 8, VALID); a.branch(4, 9, 0, 'quick_done')
-    a.lw(10, 8, guard.CHOICE); a.branch(5, 9, 10, 'quick_done')
+    a.lw(10, 8, guard.CHOICE)
+    a.lw(9, 8, VALID); a.branch(4, 9, 0, 'check_rumble')
+    a.branch(4, 9, 10, 'do_inspect')
+    a.label('check_rumble')
+    a.lw(9, 8, RUMBLE_VALID); a.branch(4, 9, 0, 'quick_done')
+    a.branch(5, 9, 10, 'quick_done')
+    a.label('do_inspect')
     for i, r in enumerate((8, 9, 10)): a.i(30, r, 29, i*16)
     a.addiu(29, 29, 0x30); a.jump('inspect')
     a.label('quick_done')
@@ -54,6 +60,11 @@ def guard_code():
         a.li(8, p); a.lw(9, 8); a.li(10, word); a.branch(5, 9, 10, 'done')
     a.li(8, guard.TEAM_OBJECT); a.lw(11, 8); guard.pointer(a, 11, 0x3F00)
     a.lw(9, 11, 0x3C); a.i(12, 9, 9, 2); a.branch(4, 9, 0, 'done')
+    a.li(8, CONTROL); a.lw(9, 8, RUMBLE_VALID); a.branch(4, 9, 0, 'squad_check')
+    a.lw(10, 8, guard.CHOICE); a.branch(4, 9, 10, 'rumble')
+    a.label('squad_check')
+    a.lw(9, 8, VALID); a.branch(4, 9, 0, 'done')
+    a.lw(10, 8, guard.CHOICE); a.branch(5, 9, 10, 'done')
     a.lw(14, 11, 0x3C58); a.i(11, 9, 14, 2); a.branch(4, 9, 0, 'done')          # the row being filled
     a.r(0, 9, 0, 14, 2); a.r(0x21, 9, 9, 11); a.lw(12, 9, 0x8E8); guard.pointer(a, 12, 0x200)
     a.lw(9, 12, 0x13C); a.addiu(10, 0, 6); a.branch(5, 9, 10, 'done')             # the slot overview
@@ -62,7 +73,51 @@ def guard_code():
     a.lw(9, 12, 0x134); a.branch(4, 9, 15, 'done')                                # exactly the planned fighters
     a.li(11, mode_menu.PAD); a.lw(9, 11, 0x18C); a.i(12, 10, 9, MENU_ACCEPT)
     a.branch(4, 10, 0, 'done'); a.li(10, 0xFFFFFFFF & ~MENU_ACCEPT); a.r(0x24, 9, 9, 10); a.sw(9, 11, 0x18C)
+    a.addiu(4, 0, 1); a.addiu(5, 0, 7); a.call(SOUND); a.jump('done')
+    a.label('rumble')
+    a.lw(16, 11, 0x3C38); a.i(11, 9, 16, 2); a.branch(4, 9, 0, 'done')            # 0 = 1-pad, 1 = 2-pad
+    a.branch(5, 16, 0, 'rumble_2pad')
+    a.lw(14, 11, 0x3C58); a.i(11, 9, 14, 2); a.branch(4, 9, 0, 'done')
+    a.li(20, mode_menu.PAD); a.jump('rumble_side')
+    a.label('rumble_2pad')
+    a.move(14, 0); a.li(20, mode_menu.PAD)
+    a.label('rumble_side')
+    a.r(0, 9, 0, 14, 2); a.r(0x21, 9, 9, 11); a.lw(12, 9, 0x8E8)
+    a.i(12, 9, 12, 3); a.branch(5, 9, 0, 'rumble_next')
+    a.li(9, 0x100000); a.r(0x2B, 9, 12, 9); a.branch(5, 9, 0, 'rumble_next')
+    a.li(9, 0x1FFFE00); a.r(0x2B, 9, 9, 12); a.branch(5, 9, 0, 'rumble_next')
+    a.lw(9, 12, 0x13C); a.addiu(10, 0, 6); a.branch(5, 9, 10, 'rumble_next')      # slot overview only
+    a.li(8, CONTROL+RUMBLE_ROWS); a.r(0x21, 8, 8, 14); a.i(36, 15, 8, 0)           # s1 = lbu cap[side]
+    a.branch(4, 15, 0, 'rumble_next')
+    a.i(11, 9, 15, 5); a.branch(4, 9, 0, 'rumble_next')                           # only cap 1..4 restricts slots
+    a.lw(13, 12, 0x12C); a.lw(8, 12, 0x134)                                       # hover, count
+    a.i(11, 9, 13, 5); a.branch(4, 9, 0, 'rumble_hover_ok')
+    a.r(0x2B, 9, 13, 15); a.branch(5, 9, 0, 'rumble_hover_ok')
+    a.r(0x2B, 9, 8, 15); a.branch(5, 9, 0, 'rumble_snap_prev')
+    a.addiu(13, 0, 5); a.jump('rumble_store_hover')
+    a.label('rumble_snap_prev'); a.addiu(13, 15, -1)
+    a.label('rumble_store_hover'); a.sw(13, 12, 0x12C)
+    a.label('rumble_hover_ok')
+    a.lw(9, 20, 0x190)                                                            # bit 2 = Right, bit 1 = Left
+    a.addiu(10, 15, -1); a.branch(5, 13, 10, 'rumble_check_left')
+    a.i(12, 10, 9, 2); a.branch(4, 10, 0, 'rumble_check_end')
+    a.addiu(13, 0, 4); a.sw(13, 12, 0x12C); a.jump('rumble_next')                 # native Right steps 4 -> END (5)
+    a.label('rumble_check_left')
+    a.addiu(10, 0, 5); a.branch(5, 13, 10, 'rumble_check_end')
+    a.i(12, 10, 9, 1); a.branch(4, 10, 0, 'rumble_end')
+    a.sw(15, 12, 0x12C); a.jump('rumble_next')                                    # native Left steps cap -> cap - 1
+    a.label('rumble_check_end')
+    a.addiu(10, 0, 5); a.branch(5, 13, 10, 'rumble_next')
+    a.label('rumble_end')
+    a.branch(4, 8, 15, 'rumble_next')
+    a.lw(9, 20, 0x18C); a.i(12, 10, 9, MENU_ACCEPT); a.branch(4, 10, 0, 'rumble_next')
+    a.li(10, 0xFFFFFFFF & ~MENU_ACCEPT); a.r(0x24, 9, 9, 10); a.sw(9, 20, 0x18C)
+    a.lw(9, 20, 0x190); a.r(0x24, 9, 9, 10); a.sw(9, 20, 0x190)
     a.addiu(4, 0, 1); a.addiu(5, 0, 7); a.call(SOUND)
+    a.label('rumble_next')
+    a.branch(4, 16, 0, 'done')
+    a.branch(5, 14, 0, 'done')
+    a.addiu(14, 0, 1); a.addiu(20, 20, 0x1C0); a.jump('rumble_side')
     a.label('done'); guard.restore(a); a.jr()
     data = a.finish(); assert GUARD+len(data) <= DRAW; return data
 

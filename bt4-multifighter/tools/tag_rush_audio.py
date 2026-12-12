@@ -31,6 +31,11 @@ SOUND=deferred.ENQUEUE
 EXPLOSION_SOUND=71
 
 
+def choreography_plan_only():
+    from tag_rush_choreography import PLAN_ONLY
+    return PLAN_ONLY
+
+
 def cue_rows(pack=None):
     """Collapse identical variant cues, retaining only explicitly reviewed SFX."""
     if not pack:return ()
@@ -40,6 +45,7 @@ def cue_rows(pack=None):
     merged={}
     for variant,name in enumerate(VARIANTS):
         phases=mapping[name]
+        if not phases and name in choreography_plan_only():continue
         if not 1<=len(phases)<=12:raise ValueError('Tag sound phases changed')
         for phase,cues in enumerate(phases):
             # Native charge action55 uses20F428 ->1DA370(bank0,21). The

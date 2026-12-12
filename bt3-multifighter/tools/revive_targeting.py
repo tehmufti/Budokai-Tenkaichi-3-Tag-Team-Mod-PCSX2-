@@ -39,7 +39,8 @@ def emit_check(a, viewer, candidate):
     for word in struct.unpack('<'+'I'*len(a.words),a.finish()):writer.emit(word)
 
 
-def eligible_code():
+def eligible_code(helpers=False):
+    """helpers: also a CPU viewer that cpu_revive sent to this very candidate (setting cpu_revive_teammates)."""
     import teammate_revive as revive
     saved=tuple(range(3,26))+(31,)
     a=Assembler(ELIGIBLE)
@@ -62,7 +63,13 @@ def eligible_code():
     # ACTOR includes presence, fusion consumption, registered pointer, form
     # bounds and the tournament wrapper's permanent-elimination exclusion.
     a.move(4,16);a.call(revive.ACTOR);a.branch(4,2,0,'no')
-    a.lw(8,2,0x1278);a.branch(5,8,0,'no')
+    if helpers:
+        import cpu_revive
+        a.lw(8,2,0x1278);a.branch(4,8,0,'viewer_ready')
+        cpu_revive.emit_assigned(a,8,16,temp=9);a.addiu(9,17,1);a.branch(5,8,9,'no')
+        a.label('viewer_ready')
+    else:
+        a.lw(8,2,0x1278);a.branch(5,8,0,'no')
     a.lw(8,3);a.branch(6,8,0,'no')
     a.move(4,17);a.call(revive.ACTOR);a.branch(4,2,0,'no')
     a.lw(8,3);a.branch(7,8,0,'no');a.lw(8,3,4);a.branch(6,8,0,'no')
@@ -82,19 +89,33 @@ def eligible_code():
 
 
 def dead_target_code():
-    """Suppress only the opponent-death input flag for a revivable ally.
+    """Suppress only the opponent-death input flag when the fallen fighter is an ally.
 
     This native call passes the viewer in a0, flag B1 in a1 and keeps the
     selected target in s0. Hook the flag setter, leaving the preceding death
     test available to Gauntlet's independent between-wave movement hook.
     Real health/death predicates remain unchanged everywhere else.
+
+    B1 blanks the viewer's whole input record (BtlInput_Fetch). A fallen ally is
+    a revival target, never a defeated duel opponent, so the flag is dropped for
+    every fallen teammate, not only while it is revivable: a body that stops
+    being revivable while still targeted (its revival window, a ring-out, a
+    hidden or reloading model, a paused revival gate) no longer freezes the
+    player until the target changes (reported as "locked on a downed ally: the
+    character cannot move"). The native port drops B1 the same way.
     """
     a=Assembler(DEAD_TARGET)
     a.addiu(29,29,-0x20)
     for i,reg in enumerate((4,5,31)):a.i(63,reg,29,8*i)
     a.lw(5,16);a.lw(4,4)
-    emit_check(a,4,5)
-    a.branch(5,2,0,'ally')
+    a.li(8,CONTROL);a.lw(8,8);a.li(9,MAGIC);a.branch(5,8,9,'enemy')
+    if policy.squad_feature('revive_lockon'):
+        # Three to five teams: an ally is a fighter of the same team.
+        policy.emit_ally(a,4,5,'enemy',t0=8,t1=9)
+    else:
+        a.branch(4,4,5,'enemy');a.r(0x26,2,4,5);a.i(12,2,2,1);a.branch(5,2,0,'enemy')
+    a.jump('ally')
+    a.label('enemy')
     for i,reg in enumerate((4,5,31)):a.i(55,reg,29,8*i)
     a.addiu(29,29,0x20);a.jump(A(0x1DA9D0))
     a.label('ally');a.move(2,0)
@@ -118,7 +139,7 @@ def build_memory(ram,settings=None,source='<prepared>'):
         raise ValueError('Revival targeting belongs to another match')
     if u(revive.CONTROL+12)==policy.FFA and not policy.squad_feature('revive_lockon'):return dict(blocks=[])
     if count not in policy.ACTOR_COUNTS:raise ValueError('Invalid revival targeting actor count')
-    code=eligible_code();dead=dead_target_code();control=struct.pack('<4I',MAGIC,VERSION,manager,count)
+    code=eligible_code(helpers=u(revive.CONTROL+24)==revive.HELPERS_VERSION);dead=dead_target_code();control=struct.pack('<4I',MAGIC,VERSION,manager,count)
     original=death_call(A(0x1DA9D0));hook=death_call(DEAD_TARGET)
     if u(CONTROL)==MAGIC:
         if (ram[CONTROL:CONTROL+len(control)]!=control or ram[ELIGIBLE:ELIGIBLE+len(code)]!=code

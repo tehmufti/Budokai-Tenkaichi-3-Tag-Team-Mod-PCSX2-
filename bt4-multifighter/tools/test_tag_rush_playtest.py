@@ -108,8 +108,11 @@ class RealDiscPlaytestTests(unittest.TestCase):
     def _assert_pose_source_review(self,*,special,reason):
         import model_animations as animations
         pack=copy.deepcopy(self.pack)
-        clip=next(row for row in pack['clips'] if row['animation']>=1000
-                  and not row.get('blue_pair') and bool(row.get('special_pair'))==special)
+        if special:
+            clip=next(row for row in pack['clips'] if row.get('special_pair') and row['animation']>=1000)
+        else:
+            # Asset preparation raises the contact point in this donor on every disc.
+            clip=next(row for row in pack['clips'] if row['character']==101 and row['animation']==353)
         for index,(base,data) in enumerate(pack['blocks']):
             offset=clip['address']-base
             if 0<=offset and offset+clip['size']<=len(data):
@@ -150,3 +153,18 @@ class RealDiscPlaytestTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+# These tests are about the scenes the game plays without plans (the old phases, the native special pair, the
+# installer's records of them): the module selects that build itself and restores the environment afterwards, so a
+# plain run of the suite (plans active) checks the same thing.
+import os as _plans_os
+from unittest import mock as _plans_mock
+_PLANS_OFF = _plans_mock.patch.dict(_plans_os.environ, {'TAGTEAM_TAG_PLANS': 'none'})
+
+
+def setUpModule():
+    _PLANS_OFF.start()
+
+
+def tearDownModule():
+    _PLANS_OFF.stop()

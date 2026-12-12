@@ -27,6 +27,11 @@ DOWN_ACTIONS = tuple(range(216,223))
 
 FALL_ACTION = 217
 SLAM_DOWN = 64
+# A plan whose victim already lies on the ground at its end ("ending": "down"): the body is handed to the
+# native lying action (216) at rest, not to the fall, whose ground contact bounced a lying body back up and
+# away (217 -> 220 -> 219 -> 216). Descriptor flag beside SLAM_DOWN (tag_plans.phase sets it).
+LIE_DOWN = 0x800
+LIE_ACTION = 216
 
 
 def hp_record(a,actor,out,fail):
@@ -46,22 +51,25 @@ def code():
     a.li(8,tag.CONTROL);a.lw(8,8,tag.C['victim']);a.lw(9,21,scene.R['index'])
     a.branch(5,8,9,'no');a.jump('admitted')
     # Only the selected Early Goku/Piccolo sacrifice may admit an attacker.
-    # Require the exact body/bank and recorded damage from the completed move;
+    # Require the exact body/bank and the receipt of the completed move;
     # other attackers and ordinary tags retain the victim-only contract.
     a.label('special_goku')
     import tag_rush_damage as damage
     import tag_rush_special_pair as special
     a.li(8,scene.ROWS);a.branch(5,21,8,'no');scene.identity(a,21,'no','goku')
     a.lw(8,21,scene.R['character']);a.branch(5,8,0,'no')
-    a.li(8,tag.CONTROL);a.lw(9,8,tag.C['variant']);a.li(10,special.VARIANT);a.branch(5,9,10,'no')
+    a.li(8,tag.CONTROL);a.lw(9,8,tag.C['variant'])
+    for v in damage.SACRIFICE_VARIANTS:a.li(10,v);a.branch(4,9,10,'special_variant')
+    a.jump('no');a.label('special_variant')
     a.lw(9,8,tag.C['initiator']);a.lw(10,21,scene.R['index']);a.branch(5,9,10,'no')
     a.li(18,damage.STATE);a.lw(9,18);a.li(10,damage.MAGIC);a.branch(5,9,10,'no')
     for off in (4,8):
         a.lw(9,18,off);a.lw(10,8,off);a.branch(5,9,10,'no')
-    a.li(10,1)
-    for field in ('sacrifice','finalized'):
-        a.lw(9,18,damage.C[field]);a.branch(5,9,10,'no')
+    a.li(10,1);a.lw(9,18,damage.C['finalized']);a.branch(5,9,10,'no')
+    a.lw(9,18,damage.C['sacrifice']);a.lw(10,8,tag.C['sacrifice_enabled'])
+    a.branch(5,9,10,'no');a.branch(4,9,0,'check_holder_bank')
     a.lw(9,18,damage.C['goku_loss']);a.branch(6,9,0,'no')
+    a.label('check_holder_bank')
     a.lw(9,18,damage.C['goku_bank']);a.lw(10,22,0x994);a.branch(5,9,10,'no')
     a.label('admitted')
     # The restored own animation directory must precede the native entry.
@@ -78,7 +86,15 @@ def code():
     a.lw(8,22,0x994);a.sw(8,18,BANK);a.lw(8,19,40);a.sw(8,18,NATURAL_STATUS)
     a.lw(8,19);a.sw(8,18,HIT_HP)
     a.sw(0,18,TICKS);a.li(8,1);a.sw(8,18,ACTIVE);a.sw(8,19,40)
-    a.label('enter');a.move(4,22);a.li(5,FALL_ACTION);a.call(A(0x1E0290))
+    a.label('enter');a.i(12,8,20,LIE_DOWN);a.branch(4,8,0,'fall')
+    # Lying already: the native lying action with no speed left over from before the scene.
+    a.move(4,22);a.li(5,LIE_ACTION);a.call(A(0x1E0290))
+    a.move(4,22);a.call(A(0x1E23D0))
+    scene.identity(a,21,'no','lie_after');a.lw(8,22,2376);a.li(9,LIE_ACTION)
+    a.branch(5,8,9,'release')
+    for off in (0xA8,0xAC):a.sw(0,22,off)
+    a.jump('accepted')
+    a.label('fall');a.move(4,22);a.li(5,FALL_ACTION);a.call(A(0x1E0290))
     a.move(4,22);a.call(A(0x1E23D0))
     # A scenario or native callback may have replaced the fighter. Never
     # write physics to a new form or override another requested transition.
@@ -107,7 +123,13 @@ def code():
     fp.fop(a,4,4,0,4);fp.fop(a,3,0,0,4);fp.fop(a,3,2,2,4)
     a.i(57,0,17,0x90);a.sw(0,17,0x94);a.i(57,2,17,0x98);a.sw(0,17,0x9C)
     fp.fconst(a,0,480.0/ACTOR_HZ);a.i(57,0,17,0xA8)
-    a.label('accepted');a.li(2,1);a.jump('done')
+    a.label('accepted')
+    # Native entry only seeds the counter on a change of animation flags.
+    # A borrowed hurt clip can already have that flag. Seed once at handoff,
+    # before the first status check, and leave all later presses to the game.
+    a.lw(8,18,ACTIVE);a.branch(4,8,0,'accepted_ko')
+    a.lw(9,21,scene.R['actor']);a.li(8,4);a.sw(8,9,0x1000)
+    a.label('accepted_ko');a.li(2,1);a.jump('done')
     a.label('release');a.sw(0,18,ACTIVE);a.move(4,22);a.call(NATURAL)
     a.label('no');a.move(2,0)
     a.label('done');tag.restore(a,result=2);a.jr()

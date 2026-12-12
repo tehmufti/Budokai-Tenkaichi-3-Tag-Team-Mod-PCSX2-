@@ -18,6 +18,7 @@ commands. Commands:
   retry | lobby       after a fight (Retry needs every player within 10 s)
   startin menu|hub    host: start the next match from the menu (versus) or in the hub
   loadpolicy cancel|drop   host: cancel on a failed load, or remove that player and continue with a CPU
+  delay auto|N             host: the room's input delay for everyone (N = 1..12 updates of about 33 ms)
   hub open on|off | hub challenge NAME duel|match | hub accept [NAME] | hub decline [NAME]   (in a running hub)
   hub join            (watching a running hub) play: take a free fighter (a parked one first, else a CPU bot)
   watch 0|1           spectators: the side you watch
@@ -150,6 +151,11 @@ def command(text, state):
         return 'mode', dict(mode=rest.lower())
     if word == 'startin':
         return 'start_in', dict(value='hub' if rest.lower() == 'hub' else 'versus')
+    if word == 'delay':
+        value = rest.strip().lower()
+        if value != 'auto' and not (value.isdigit() and 1 <= int(value) <= 12):
+            return 'local', 'delay auto|1..12'
+        return 'input_delay', dict(value='auto' if value == 'auto' else int(value))
     if word == 'loadpolicy':
         if rest.lower() not in ('cancel', 'drop'):
             return 'local', 'loadpolicy cancel|drop'
@@ -527,6 +533,11 @@ class Console:
             self.say(f'   {x["name"]}{" (host)" if k == 1 else ""}: {role}{" READY" if x.get("ready") else ""}'
                      + ('' if x.get('rtt_ms') is None else f' {x["rtt_ms"]} ms'))
         if force:
+            hint = lob.get('delay_hint')
+            self.say('   ' + t('room.delay', self.lang) + ': ' + kit_text.delay_label(
+                (lob.get('room') or {}).get('input_delay', 'auto'), self.lang) +
+                (' - ' + t('room.delay_now', self.lang, d=hint, ms=kit_text.delay_ms(hint))
+                 if type(hint) is int else ''))
             self.say('   ' + t('room.load_policy', self.lang) + ': ' + t(
                 'room.load_drop' if (lob.get('room') or {}).get('drop_load_failures') is True else
                 'room.load_cancel', self.lang))

@@ -2,12 +2,12 @@
 from character_names import character_info
 
 
-MODES = ('teams', 'ffa', 'coop', 'training', 'training_coop')
+MODES = ('teams', 'ffa', 'coop', 'training', 'training_coop', 'rumble')
 MAX_PER_SIDE = 6
 WHITE = (233, 239, 248)
 MUTED = (153, 172, 201)
-BACKGROUNDS = {'teams': (9, 14, 25), 'ffa': (24, 12, 23), 'coop': (8, 22, 26), 'training':(8,22,18)}
-ACCENTS = {'teams': (234, 174, 61), 'ffa': (247, 98, 119), 'coop': (70, 214, 181), 'training':(116,222,132)}
+BACKGROUNDS = {'teams': (9, 14, 25), 'ffa': (24, 12, 23), 'coop': (8, 22, 26), 'training': (8, 22, 18), 'rumble': (22, 10, 12)}
+ACCENTS = {'teams': (234, 174, 61), 'ffa': (247, 98, 119), 'coop': (70, 214, 181), 'training': (116, 222, 132), 'rumble': (242, 184, 62)}
 BACKGROUNDS['training_coop'] = BACKGROUNDS['training']
 ACCENTS['training_coop'] = ACCENTS['training']
 # Cards live between the header bars and the footer heading of the 512x448 frame.
@@ -41,13 +41,16 @@ def design(teams=(), mode='teams', humans=1):
     mode, humans = mode_options(mode, humans)
     if not isinstance(teams, (list, tuple)) or len(teams) > 2:
         raise ValueError('Expected up to two selected teams')
-    sides = {}; cards = []
+    sides = {}; cards = []; rumble_meta = None
+    max_side = 30 if mode == 'rumble' else MAX_PER_SIDE
     for index, team in enumerate(teams):
         side = team.get('side', index)
         fighters = team.get('fighters', [])
+        if rumble_meta is None and isinstance(team, dict) and isinstance(team.get('rumble'), dict):
+            rumble_meta = team['rumble']
         if side not in (0, 1) or side in sides:
             raise ValueError('Invalid or duplicate loading team side')
-        if not isinstance(fighters, (list, tuple)) or len(fighters) > MAX_PER_SIDE:
+        if not isinstance(fighters, (list, tuple)) or len(fighters) > max_side:
             raise ValueError('Loading screen supports up to six picks per side')
         sides[side] = fighters
         for slot, fighter in enumerate(fighters):
@@ -80,7 +83,28 @@ def design(teams=(), mode='teams', humans=1):
     accent = ACCENTS[mode]
     columns = []
     vs_y, vs_span = None, None
-    if mode == 'ffa':
+    rumble_variant = None
+    if mode == 'rumble':
+        rumble_variant = (rumble_meta or {}).get('variant', 'teams' if len(sides) > 1 else 'ffa')
+        count = len(cards)
+        for i, card in enumerate(cards):
+            card.update(x=0, y=0, width=90, height=56, accent=accent, compact=True, small=True, portrait=32, number=i+1)
+        heading = 'ROYAL RUMBLE'
+        subtitle = (f"{count} FIGHTERS / {'TWO TEAMS' if rumble_variant == 'teams' else 'FREE-FOR-ALL'}"
+                    if count else 'EVERY FIGHTER FOR THEMSELVES')
+        elim = {'ko': 'KO', 'ko_ringout': 'KO OR RING-OUT', 'ringout': 'RING-OUTS ONLY'}.get(
+            (rumble_meta or {}).get('elimination', 'ko'), 'KO')
+        start = (rumble_meta or {}).get('start', min(4, count))
+        entry = (rumble_meta or {}).get('entry_seconds', 30)
+        detail = f'{count} FIGHTERS / {start} START / EVERY {entry}S / {elim}'
+        footer = 'LAST TEAM STANDING WINS' if rumble_variant == 'teams' else 'LAST FIGHTER STANDING WINS'
+        if rumble_variant == 'teams':
+            groups = [dict(label=label, x=COLUMN_X[side]+13, y=BAR_Y+3, accent=color, side=side,
+                           box=(COLUMN_X[side], BAR_Y, COLUMN_X[side]+COLUMN_WIDTH, BAR_Y+20))
+                      for side, (label, color) in enumerate((('TEAM 1', (242, 184, 62)), ('TEAM 2', (224, 52, 68))))]
+        else:
+            groups = []
+    elif mode == 'ffa':
         cards.sort(key=lambda c: (c.get('team',0), c['physical']))
         count = len(cards)
         if count <= 6:
@@ -149,7 +173,10 @@ def design(teams=(), mode='teams', humans=1):
             heading,subtitle,footer='MODDED TRAINING','PRACTICE WITH YOUR SELECTED FIGHTERS','PRACTICE OPTIONS / MOD SETTINGS'
         elif mode=='training_coop':
             heading,subtitle,footer='CO-OP TRAINING',f'{people} PLAYERS / PRACTICE TOGETHER','PRACTICE OPTIONS / MOD SETTINGS'
-    return dict(mode=mode, humans=humans, heading=heading, subtitle=subtitle,
+    out = dict(mode=mode, humans=humans, heading=heading, subtitle=subtitle,
                 background=BACKGROUNDS[mode], accent=accent, groups=groups,
                 cards=cards, detail=detail, footer=footer, columns=columns, vs_y=vs_y,
                 vs_span=vs_span)
+    if rumble_variant is not None:
+        out['rumble_variant'] = rumble_variant
+    return out

@@ -39,6 +39,10 @@ def machine(count=6,full=True,cpu=()):
                 (tag.BUFFER_INPUT,tag.buffer_input_code()),(tag.INPUT_GATE,tag.gate_code(tag.INPUT_GATE,allow_manager_pause=True)),
                 (tag.INPUT,tag.input_code()),(tag.TICK,tag.tick_code()),(tag.FRAME,tag.frame_code(0x110000))):c.write(p,b)
     c.write(safety.PREFLIGHT,safety.preflight_code());c.write(safety.VICTIM_PREFLIGHT,safety.victim_preflight_code())
+    c.write(safety.HIT_SOURCE,safety.hit_source_code())          # the victim copies call it for a victim in a hit reaction
+    import tag_options
+    for p,b in tag_options.note_code_pieces():c.write(p,b)       # 2c: the call retry and the refusal notes
+    c.write(tag_options.CONTROL,tag_options.control_bytes(MANAGER,count,{},0,0,True))
     c.w(c.r[28]-22364,MANAGER);c.w(MANAGER,2)
     c.write(tag.core.MODE,struct.pack('<4I',1,count,MANAGER,count))
     settings=dict(tag_team_rush_enabled=True,tag_team_rush_shared_camera=False,
@@ -193,7 +197,7 @@ class GuestCoordinatorTests(unittest.TestCase):
 
     def test_native_initiator_windows_and_ordinary_helper_acceptance(self):
         for action,current,previous,allowed in ((11,54,54,True),(13,0,0,True),(14,0,0,True),
-                (55,52,52,True),(55,54,52,False),(55,52,54,False),(71,0,0,False),(76,0,0,False),(62,0,0,False)):
+                (55,52,52,True),(55,54,52,True),(55,52,54,True),(55,54,54,True),(71,0,0,False),(76,0,0,False),(62,0,0,False)):
             c=machine(cpu=(2,));c.w(ACTORS[0]+2376,action);c.w(ACTORS[0]+2420,current);c.w(ACTORS[0]+2424,previous)
             c.w(ACTORS[1]+2376,214);frame(c,[0]);frame(c)
             self.assertEqual(bool(c.calls),allowed,(action,current,previous))
@@ -350,7 +354,11 @@ class GuestCoordinatorTests(unittest.TestCase):
                 c=machine(cpu=cpus)
                 if changed=='target':c.w(tag.core.TABLE+8,3)
                 else:c.w(meter(2),0)
-                frame(c,[0]);frame(c,[2]);self.assertEqual(c.calls,[])
+                frame(c,[0]);frame(c,[2])
+                if cpus and changed=='target':
+                    # a CPU partner joins on the inviter's target whatever its own lock-on (a bystander, here 3)
+                    self.assertEqual(c.calls,[(0,2,1)]);continue
+                self.assertEqual(c.calls,[])
                 self.assertEqual(c.u(meter(0)),LIMIT)
 
     def test_cpu_accepts_one_frame_after_human_invitation(self):

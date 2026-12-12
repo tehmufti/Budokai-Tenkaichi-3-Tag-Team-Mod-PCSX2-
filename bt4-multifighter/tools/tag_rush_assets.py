@@ -25,6 +25,9 @@ CUSTOM_FINISHER = 16
 OWN_CLASH_POSE = 32
 SLAM_DOWN = 64
 CHARGE_BEAM = 128
+# This phase is a whole plan-driven scene (tag_plans, tag_plan_engine): no clips of its own, the plan
+# player poses, places and films the three fighters and runs the cue schedule.
+PLAN = 0x400
 NATIVE_STAGING = ((0., -160., 0., 0.),) * 4 + ((0., 0., 0., 0.),)
 
 
@@ -81,6 +84,10 @@ def timeline(variant: str) -> tuple[Phase, ...]:
     import tag_rush_choreography as choreography
     import tag_rush_special_pair as special
     import tag_rush_blue_native as blue
+    import tag_plans
+    plan=tag_plans.active_plan(variant)
+    if plan is not None:return (tag_plans.phase(plan),)
+    if variant in choreography.PLAN_ONLY:return ()
     if variant in blue.NAMES:return blue.timeline(variant)
     if variant==special.NAME:return special.timeline()
     sources={name:ClipSource(101,row[0]) for name,row in choreography.DERIVED.items()}
@@ -537,6 +544,15 @@ def read_native_staging(iso):
     return NATIVE_STAGING
 
 
+def native_placements(name, phases, staging=NATIVE_STAGING):
+    """The per-phase native staging rows of a variant: the shared opening's lift, then none."""
+    import tag_rush_special_pair as special
+    import tag_rush_blue_native as blue
+    if any(phase.flags&PLAN for phase in phases) or name==special.NAME:return ((0.,0.,0.,0.),)*len(phases)
+    if name in blue.NAMES:return tuple(blue.placements(name,staging))
+    return tuple(staging[:4])+((0.,0.,0.,0.),)*(len(phases)-4)
+
+
 def build_assets(iso, *, base=BASE, end=END, include_beam=False, include_camera=False):
     """Return guest blocks and explicit phase metadata without emulator writes.
 
@@ -603,9 +619,7 @@ def build_assets(iso, *, base=BASE, end=END, include_beam=False, include_camera=
     staging_address = clip_base + len(data)
     staging = read_native_staging(iso)
     for name,phases in variants.items():
-        placements=(((0.,0.,0.,0.),)*len(phases) if name==special.NAME else
-                    blue.placements(name,staging) if name in blue.NAMES else
-                    staging[:4]+((0.,0.,0.,0.),)*(len(phases)-4))
+        placements=native_placements(name,phases,staging)
         for placement in placements:
             data.extend(struct.pack('<4f', *placement))
     import tag_rush_choreography as choreography
@@ -639,6 +653,10 @@ def build_assets(iso, *, base=BASE, end=END, include_beam=False, include_camera=
         data.extend(samples)
     if clip_base + len(data) > end:
         raise TagRushAssetError('Tag rush animations exceed their reserved storage')
+    # Plan-driven variants: their tables and donor clips live in the plan player's own reservation.
+    import tag_plans
+    plan_pack=tag_plans.build(iso,donor_models)
+    plan_rows={} if plan_pack is None else {choreography.VARIANTS[int(k)]:row for k,row in plan_pack['plans'].items()}
     descriptors, mapping = bytearray(), {}
     for name, phases in variants.items():
         start = base + len(descriptors)
@@ -664,7 +682,11 @@ def build_assets(iso, *, base=BASE, end=END, include_beam=False, include_camera=
             if name in blue.NAMES and phase_index==blue.burst(name)[0]:phase_rows[-1]['burst_frame']=blue.burst(name)[1]
         mapping[name] = dict(address=start, count=len(phases), phases=phase_rows,
             source_frames=sum(phase.source_frames for phase in phases))
-    return dict(blocks=[(base, bytes(descriptors)), (clip_base, bytes(data)),*special_pack['blocks'],*special_beam_blocks,*blue_pack['blocks']], variants=mapping,
+        if name in plan_rows:mapping[name]['damage_rows']=plan_rows[name]['damage_rows']
+    plan_blocks=[] if plan_pack is None else plan_pack['blocks']
+    plan_info=None if plan_pack is None else {key:value for key,value in plan_pack.items() if key!='blocks'}
+    return dict(blocks=[(base, bytes(descriptors)), (clip_base, bytes(data)),*special_pack['blocks'],*special_beam_blocks,*blue_pack['blocks'],*plan_blocks], variants=mapping,
+        plan_asset=plan_info,
         clips=provenance, donor_models=donor_models, role_donors_address=role_donors, beam_asset=beam_info,
         camera_asset=camera_info,choreography_asset=choreography_info,special_beam_asset=special_beam_info,
         approach=approach_info,blue_pair={k:v for k,v in blue_pack.items() if k not in ('blocks','pointers','clips')},

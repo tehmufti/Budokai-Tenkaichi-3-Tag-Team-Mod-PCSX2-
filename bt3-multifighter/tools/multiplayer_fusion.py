@@ -39,11 +39,35 @@ CAPTION_KEYS=('show_fusion_control_owner','show_fusion_control_countdown')
 F=dict(status=0,partner=4,variant=8,initiator=12,recipient=16,last=20,ttl=24,
        epoch=28,result=32,leader_seat=36,partner_seat=40)
 
+# Online (the kit installs this program into a lockstep match, netplay=True):
+# seats are netplay_core input slots. Slot s plays fighter seats[s] while bit s
+# of the slot mask is set; its pad record is the native port record (slots
+# 0/1) or SEAT_PADS[s-2]. local_slot is this PC's own slot (render only, never
+# hashed). Literal here because the BT4 tools carry no netplay_core module.
+NETPLAY_CONTROL,NETPLAY_MASK,NETPLAY_LOCAL=0x07B01000,0x1C,0x10
+NETPLAY_SEATS,NETPLAY_PADS,NETPLAY_SLOTS,NETPLAY_STRIDE=0x07B24000,0x07B24100,10,448
+# CONTROL+24 marks an online install; +28/+32/+36 keep the frame, pad and
+# draw continuations it was built on (installed_program re-emits from them).
+NETPLAY_MARK=0x4E504631
+NETPLAY_TEXT=TEXT+0x800
+NETPLAY_LABELS=(('FUSION - TAP R3 TO ACCEPT','FUSION - ACEPTA CON R3'),
+                ('FUSION ASKED - WAITING FOR TEAMMATE','FUSION PEDIDA - ESPERA A TU COMPANERO'),
+                ('FUSED - YOU HAVE CONTROL','FUSION - CONTROLAS TU'),
+                ('FUSED - TEAMMATE HAS CONTROL','FUSION - CONTROLA TU COMPANERO'))+tuple(
+               (f'YOU TAKE CONTROL IN {s}',f'CONTROLAS EN {s}') for s in range(1,6))+tuple(
+               (f'TEAMMATE TAKES CONTROL IN {s}',f'TU COMPANERO CONTROLA EN {s}') for s in range(1,6))
 
-def pad_address(a,out,seat,tag):
-    for i in range(4):
+
+def limit(netplay):
+    """Seat values below this are humans (0-based; a CPU fighter's is -1)."""
+    return NETPLAY_SLOTS if netplay else 4
+
+
+def pad_address(a,out,seat,tag,netplay=False):
+    for i in range(limit(netplay)):
         a.addiu(8,0,i);a.branch(5,seat,8,tag+str(i))
-        a.li(out,pads.RECORDS+i*pads.RECORD_STRIDE if i<2 else pads.PADS+(i-2)*pads.RECORD_STRIDE)
+        private=NETPLAY_PADS+(i-2)*NETPLAY_STRIDE if netplay else pads.PADS+(i-2)*pads.RECORD_STRIDE
+        a.li(out,pads.RECORDS+i*pads.RECORD_STRIDE if i<2 else private)
         a.jump(tag+'done');a.label(tag+str(i))
     a.move(out,0);a.label(tag+'done')
 
@@ -55,7 +79,7 @@ def gate():
     a.addiu(2,0,1);a.jr();a.label('no');a.move(2,0);a.jr();return a.finish()
 
 
-def resolve():
+def resolve(netplay=False):
     """caller/variant -> leader ptr, side, partner, variant, two seat+1 values.
 
     Extra requests match the result character against the leader's native
@@ -78,10 +102,16 @@ def resolve():
     a.branch(4,18,19,'seats');a.branch(5,18,22,'next_variant')
     a.label('seats');a.r(0,8,0,19,6);a.li(9,ROWS);a.r(0x21,8,8,9);a.lw(8,8);a.branch(5,8,0,'no')
     a.move(23,0);a.move(24,0)
-    for seat in range(4):
-        a.li(8,seats.CONTROL+seats.F['owned']+4*seat);a.lw(8,8)
+    if netplay:a.li(10,NETPLAY_CONTROL);a.lw(10,10,NETPLAY_MASK)
+    for seat in range(limit(netplay)):
+        if netplay:
+            # A slot that left (its mask bit cleared at a scheduled frame) owns nothing.
+            a.i(12,9,10,1<<seat);a.branch(4,9,0,f'unseated{seat}')
+            a.li(8,NETPLAY_SEATS+16+4*seat);a.lw(8,8)
+        else:a.li(8,seats.CONTROL+seats.F['owned']+4*seat);a.lw(8,8)
         a.branch(5,8,19,f'leader{seat}');a.addiu(23,0,seat+1);a.label(f'leader{seat}')
         a.branch(5,8,22,f'partner{seat}');a.addiu(24,0,seat+1);a.label(f'partner{seat}')
+        if netplay:a.label(f'unseated{seat}')
     for reg,value in ((2,16),(3,19),(4,22),(5,20),(6,23),(7,24)):a.i(31,value,29,fusion.OFFSETS[reg])
     fusion.restore(a);a.jr()
     a.label('failed');a.branch(5,18,19,'next_variant')
@@ -98,7 +128,7 @@ def eligibility():
     a.label('native');fusion.restore(a);a.jump(fusion.ELIGIBILITY);return a.finish()
 
 
-def begin():
+def begin(netplay=False):
     a=Assembler(BEGIN);fusion.save(a);a.call(RESOLVE);a.branch(4,2,0,'denied')
     # A CPU partner keeps ordinary native fusion. A human always consents,
     # including when the leader is an NPC and the human requested the move.
@@ -106,23 +136,45 @@ def begin():
     a.addiu(21,6,-1);a.addiu(22,7,-1);a.r(0,8,0,18,6);a.li(16,ROWS);a.r(0x21,16,16,8)
     a.lw(8,29,fusion.OFFSETS[4]);a.branch(4,8,17,'leader_request')
     a.move(23,22);a.move(24,21);a.jump('request');a.label('leader_request');a.move(23,21);a.move(24,22)
-    a.label('request');a.i(11,8,23,4);a.branch(4,8,0,'denied')
-    pad_address(a,25,23,'request_pad');a.lw(8,25,328);a.i(12,8,8,4);a.branch(4,8,0,'denied')
+    a.label('request');a.i(11,8,23,limit(netplay));a.branch(4,8,0,'denied')
+    pad_address(a,25,23,'request_pad',netplay);a.lw(8,25,328);a.i(12,8,8,4);a.branch(4,8,0,'denied')
     for key,reg in (('partner',19),('variant',20),('initiator',23),('recipient',24),('leader_seat',21),('partner_seat',22)):
         a.sw(reg,16,F[key])
     a.li(8,CONTROL);a.lw(8,8,16);a.addiu(8,8,4*ACTOR_HZ);a.sw(8,16,F['ttl'])
-    a.move(8,0);a.i(11,9,24,4);a.branch(4,9,0,'no_other_pad')
-    pad_address(a,25,24,'other_pad');a.lw(8,25,328)
+    a.move(8,0);a.i(11,9,24,limit(netplay));a.branch(4,9,0,'no_other_pad')
+    pad_address(a,25,24,'other_pad',netplay);a.lw(8,25,328)
     a.label('no_other_pad');a.sw(8,16,F['last']);a.addiu(8,0,1);a.sw(8,16)
     a.label('denied');a.i(31,0,29,fusion.OFFSETS[2]);fusion.restore(a);a.jr()
     a.label('native');a.i(31,2,29,fusion.OFFSETS[4]);a.i(31,5,29,fusion.OFFSETS[5])
     a.r(2,8,0,4,1);a.i(31,8,29,fusion.OFFSETS[6]);fusion.restore(a);a.jump(fusion.BEGIN);return a.finish()
 
 
-def tick(previous):
+def netplay_active_combat(a,fail):
+    """fusion_duration.active_combat for an online match. The host exports the
+    match while native preparation holds it: the preparation's magic is
+    cleared but its quiet word stays 1 for the whole fight (offline the
+    watcher clears it on release). Read that word only while the
+    preparation is armed; every other condition is the same."""
+    import native_preparation as native
+    import team_start_gate as start
+    a.li(8,start.CONTROL);a.lw(8,8);a.branch(5,8,0,fail)
+    for p,mask in ((A(0x3337B8),0x3900),(A(0x333700),0xFFFF)):
+        a.li(8,p);a.lw(8,8);a.i(12,8,8,mask);a.branch(5,8,0,fail)
+    a.li(8,A(0x3337C0));a.lw(8,8);a.addiu(9,0,1);a.branch(5,8,9,fail)
+    tag=f'unarmed{len(a.words)}'
+    a.li(8,native.CONTROL);a.lw(9,8);a.li(10,native.MAGIC);a.branch(5,9,10,tag)
+    a.lw(8,8,16);a.branch(5,8,0,fail);a.label(tag)
+    a.lw(8,28,-22364);a.lw(8,8,628);a.branch(5,8,0,fail)
+    a.li(8,A(0x2FEB38));a.lw(8,8);fusion.pointer(a,8,264,fail,9,11)
+    a.lw(9,8,260);a.li(11,A(0x2C6070));a.branch(5,9,11,fail)
+    a.lw(8,8);a.addiu(9,0,3);a.branch(5,8,9,fail)
+
+
+def tick(previous,netplay=False):
     import fusion_duration as timer
     a=Assembler(TICK);fusion.save(a);a.call(GATE);a.branch(4,2,0,'done')
-    timer.active_combat(a,'done')
+    if netplay:netplay_active_combat(a,'done')
+    else:timer.active_combat(a,'done')
     a.li(8,CONTROL);a.lw(9,8,16);a.addiu(9,9,1);a.sw(9,8,16)
     a.li(16,ROWS);a.move(18,0)
     a.label('row');a.lw(8,16);a.branch(4,8,0,'next');a.addiu(9,0,3);a.branch(4,8,9,'fused')
@@ -135,8 +187,8 @@ def tick(previous):
     a.li(8,CONTROL);a.lw(8,8,16);a.lw(9,16,F['ttl']);a.r(0x23,9,9,8);a.branch(6,9,0,'cancel')
     for reg in (17,20):
         a.move(4,reg);a.call(feed.ROW);a.branch(4,2,0,'cancel');a.lw(8,2);a.branch(6,8,0,'cancel')
-    a.lw(21,16,F['recipient']);a.i(11,8,21,4);a.branch(4,8,0,'accepted') # CPU needs no confirmation.
-    pad_address(a,22,21,'accept_pad');a.lw(8,22,328);a.lw(9,16,F['last']);a.sw(8,16,F['last'])
+    a.lw(21,16,F['recipient']);a.i(11,8,21,limit(netplay));a.branch(4,8,0,'accepted') # CPU needs no confirmation.
+    pad_address(a,22,21,'accept_pad',netplay);a.lw(8,22,328);a.lw(9,16,F['last']);a.sw(8,16,F['last'])
     a.i(12,8,8,4);a.branch(4,8,0,'next');a.i(12,9,9,4);a.branch(5,9,0,'next')
     a.label('accepted')
     for reg in (17,20):
@@ -193,7 +245,7 @@ def follow():
     a.label('no');a.addiu(18,0,-1);a.label('yes');a.i(31,18,29,fusion.OFFSETS[2]);fusion.restore(a);a.jr();return a.finish()
 
 
-def pad(previous):
+def pad(previous,netplay=False):
     a=Assembler(PAD);fusion.save(a);a.call(GATE);a.branch(4,2,0,'native')
     a.lw(17,29,fusion.OFFSETS[4]);a.lw(18,17);a.i(11,8,18,modes.emitted_actors());a.branch(4,8,0,'native')
     a.move(4,18);a.call(FOLLOW);a.branch(5,2,18,'native')
@@ -202,13 +254,13 @@ def pad(previous):
     a.lw(19,16,F['leader_seat']);a.lw(20,16,F['partner_seat'])
     # The lower-numbered participating player is P1 for this fusion's policy.
     a.r(0x2B,8,19,20);a.branch(5,8,0,'ordered');a.move(8,19);a.move(19,20);a.move(20,8);a.label('ordered')
-    a.i(11,8,20,4);a.branch(4,8,0,'first')
+    a.i(11,8,20,limit(netplay));a.branch(4,8,0,'first')
     a.li(8,CONTROL);a.lw(9,8,12);a.addiu(10,0,1);a.branch(4,9,10,'merge');a.branch(5,9,0,'first')
     a.lw(9,8,16);a.lw(10,16,F['epoch']);a.r(0x23,9,9,10)
     a.r(16,24,0);a.r(18,25,0);a.li(10,controls.SWAP_UPDATES);a.r(27,0,9,10);a.r(18,11,0);a.r(17,0,24);a.r(19,0,25)
     a.i(12,11,11,1);a.branch(4,11,0,'first');a.move(19,20)
-    a.label('first');pad_address(a,22,19,'first_pad');a.jump('return')
-    a.label('merge');pad_address(a,21,19,'merge_a');pad_address(a,23,20,'merge_b')
+    a.label('first');pad_address(a,22,19,'first_pad',netplay);a.jump('return')
+    a.label('merge');pad_address(a,21,19,'merge_a',netplay);pad_address(a,23,20,'merge_b',netplay)
     a.r(0,8,0,18,9);a.li(22,MERGED);a.r(0x21,22,22,8)
     for off in range(0,pads.RECORD_STRIDE,8):a.i(55,9,21,off);a.i(63,9,22,off)
     a.li(12,controls.MOVEMENT_MASK);a.li(13,0xFFFFFFFF^controls.MOVEMENT_MASK)
@@ -274,6 +326,61 @@ def cinematic():
     a.label('no');a.move(8,0);a.jump('return');a.label('yes');a.addiu(8,0,1)
     a.label('return');a.i(31,8,29,fusion.OFFSETS[2]);fusion.restore(a);a.jr()
     data=a.finish();assert len(data)<MERGED-CINEMATIC;return data
+
+
+def netplay_shared():
+    """Online every PC renders its own full-screen view: no shared pair view."""
+    a=Assembler(SHARED);a.move(2,0);a.jr();return a.finish()
+
+
+def netplay_draw(previous,show_owner=True,show_countdown=True):
+    """Online prompt and captions, on each PC for its own slot only (render, no state).
+
+    The recipient of a request reads the accept prompt, its initiator that the
+    teammate is asked. In swap mode the two players of a fused pair read who
+    has control and, in the last five seconds of a turn, when it passes; the
+    owner is computed exactly as PAD routes the controls. A spectator PC (no
+    slot) draws nothing. The kill-feed draw this call replaced runs first.
+    """
+    a=Assembler(DRAW);fusion.save(a);a.call(previous);a.call(GATE);a.branch(4,2,0,'done')
+    a.li(8,A(0x2FEB38));a.lw(8,8);fusion.pointer(a,8,264,'done',9,11)
+    a.lw(8,8);a.addiu(9,0,3);a.branch(5,8,9,'done')
+    a.lw(17,28,-22176);a.branch(4,17,0,'done')
+    a.li(8,NETPLAY_CONTROL);a.lw(21,8,NETPLAY_LOCAL);a.i(11,8,21,NETPLAY_SLOTS);a.branch(4,8,0,'done')
+    a.r(16,24,0);a.r(18,25,0);a.sw(24,29,0x300);a.sw(25,29,0x304)
+    a.li(16,ROWS);a.move(18,0)
+    a.label('row');a.move(22,0);a.move(23,0);a.lw(8,16)
+    a.addiu(9,0,1);a.branch(4,8,9,'request')
+    a.addiu(9,0,3);a.branch(5,8,9,'next')
+    a.li(8,CONTROL);a.lw(9,8,12);a.branch(5,9,0,'next')
+    a.lw(19,16,F['leader_seat']);a.lw(20,16,F['partner_seat']);a.r(0x2B,8,19,20);a.branch(5,8,0,'ordered')
+    a.move(8,19);a.move(19,20);a.move(20,8);a.label('ordered')
+    a.i(11,8,20,NETPLAY_SLOTS);a.branch(4,8,0,'next')
+    a.branch(4,19,21,'member');a.branch(5,20,21,'next');a.label('member')
+    a.li(8,CONTROL);a.lw(9,8,16);a.lw(10,16,F['epoch']);a.r(0x23,9,9,10)
+    a.li(10,controls.SWAP_UPDATES);a.r(27,0,9,10);a.r(18,11,0);a.r(16,12,0)
+    a.i(12,11,11,1);a.move(13,19);a.branch(4,11,0,'owner_ready');a.move(13,20);a.label('owner_ready')
+    if show_owner:
+        a.li(22,NETPLAY_TEXT+2*64);a.branch(4,13,21,'owner_line');a.li(22,NETPLAY_TEXT+3*64);a.label('owner_line')
+    if show_countdown:
+        a.li(9,controls.SWAP_UPDATES);a.r(0x23,12,9,12);a.i(11,9,12,5*ACTOR_HZ+1);a.branch(4,9,0,'show')
+        a.addiu(12,12,-1);a.move(10,0)
+        a.label('seconds');a.i(11,9,12,ACTOR_HZ);a.branch(5,9,0,'seconds_ready')
+        a.addiu(12,12,-ACTOR_HZ);a.addiu(10,10,1);a.jump('seconds')
+        a.label('seconds_ready');a.r(0,10,0,10,6)
+        a.li(23,NETPLAY_TEXT+9*64);a.branch(4,13,21,'count_line');a.li(23,NETPLAY_TEXT+4*64)
+        a.label('count_line');a.r(0x21,23,23,10)
+    a.jump('show')
+    a.label('request');a.lw(9,16,F['recipient']);a.branch(5,9,21,'asked');a.li(22,NETPLAY_TEXT);a.jump('show')
+    a.label('asked');a.lw(9,16,F['initiator']);a.branch(5,9,21,'next');a.li(22,NETPLAY_TEXT+64)
+    a.label('show')
+    for line,(reg,y,color) in enumerate(((22,204,0x80D0FFFF),(23,217,0x8050CFFF))):
+        a.branch(4,reg,0,f'line{line}');a.move(4,reg)
+        a.lw(8,17,512);a.addiu(8,8,1792+10);a.r(0,5,0,8,4)
+        a.li(6,(Y_ORIGIN+screen_y(y))*16);a.li(7,color);a.call(feed.TEXT);a.label(f'line{line}')
+    a.label('next');a.addiu(16,16,STRIDE);a.addiu(18,18,1);a.addiu(8,0,modes.emitted_actors());a.branch(5,18,8,'row')
+    a.lw(24,29,0x300);a.lw(25,29,0x304);a.r(17,0,24);a.r(19,0,25)
+    a.label('done');fusion.restore(a);a.jr();data=a.finish();assert len(data)<ELIGIBILITY-DRAW;return data
 
 
 def draw(show_owner=True,show_countdown=True):
@@ -367,7 +474,12 @@ def draw(show_owner=True,show_countdown=True):
     a.label('done');fusion.restore(a);a.jr();return a.finish()
 
 
-def program(previous,pad_previous,show_owner=True,show_countdown=True):
+def program(previous,pad_previous,show_owner=True,show_countdown=True,netplay=False,draw_previous=None):
+    if netplay:
+        return [(GATE,gate()),(RESOLVE,resolve(True)),(BEGIN,begin(True)),(ELIGIBILITY,eligibility()),
+                (TICK,tick(previous,True)),(COMMIT,commit()),(FOLLOW,follow()),(PAD,pad(pad_previous,True)),
+                (DRAW,netplay_draw(draw_previous,show_owner,show_countdown)),(PRESENTATION,presentation()),
+                (SHARED,netplay_shared()),(CINEMATIC,cinematic())]
     return [(GATE,gate()),(RESOLVE,resolve()),(BEGIN,begin()),(ELIGIBILITY,eligibility()),
             (TICK,tick(previous)),(COMMIT,commit()),(FOLLOW,follow()),(PAD,pad(pad_previous)),
             (DRAW,draw(show_owner,show_countdown)),(PRESENTATION,presentation()),(SHARED,shared()),(CINEMATIC,cinematic())]
@@ -391,6 +503,9 @@ def installed_captions(ram):
 
 def installed_program(ram):
     """The exact program an installed CONTROL block says was emitted."""
+    u=lambda at:struct.unpack_from('<I',ram,at)[0]
+    if u(CONTROL+24)==NETPLAY_MARK:
+        return program(u(CONTROL+28),u(CONTROL+32),*installed_captions(ram),netplay=True,draw_previous=u(CONTROL+36))
     return program(pads.FRAME,pads.PAD,*installed_captions(ram))
 
 
@@ -431,3 +546,58 @@ def build_memory(ram,settings):
         (fusion.ELIGIBILITY_HOOK,seats.views.jump(ELIGIBILITY)),(fusion.BEGIN_HOOK,seats.views.jump(BEGIN)),
         (fusion.COMMIT_HOOK,struct.pack('<I',(2<<26)|(COMMIT>>2)))]
     return dict(blocks=[dict(address=p,expected_hex=ram[p:p+len(b)].hex(),data_hex=b.hex())for p,b in parts])
+
+
+def netplay_text_data(settings=None):
+    import localization
+    spanish=localization.language(settings)=='es'
+    return b''.join(localization.slot(es if spanish else en,64,settings) for en,es in NETPLAY_LABELS)
+
+
+def draw_site():
+    """The kill-feed render call the default DRAW owns (program() finds the same one)."""
+    world=feed.world_code();needle=struct.pack('<I',(3<<26)|(feed.DRAW>>2))
+    offsets=[i for i in range(0,len(world),4) if world[i:i+4]==needle]
+    if len(offsets)!=1:raise ValueError('Unknown kill-feed render call')
+    return feed.WORLD+offsets[0]
+
+
+def netplay_memory(ram,settings,resolver_previous):
+    """Blocks of the online install (the kit, after netplay_core): dict(blocks, resolver_hook, previous).
+
+    resolver_previous is netplay_core's RESOLVE: PAD runs first at the pad
+    resolver and hands every actor that is not a fused pair's body to it.
+    The kit puts resolver_hook into netplay_core's own resolver block. Only a
+    two-team Team Battle with the native fusion lifecycle installed gets it;
+    anything else returns no blocks (fusion keeps its native leader path).
+    """
+    import mod_settings
+    u=lambda at:struct.unpack_from('<I',ram,at)[0]
+    if len(ram)!=0x8000000:raise ValueError('Online fusion needs the full captured memory')
+    mode=u(modes.CONTROL+12) if u(modes.CONTROL)==modes.MAGIC else modes.TEAMS
+    if mode!=modes.TEAMS or u(fusion.CONTROL)!=1 or u(fusion.DISABLED):return dict(blocks=[])
+    if any(ram[BASE:END]):raise ValueError('Multiplayer fusion reservation occupied')
+    word,delay=u(A(0x1C2A28)),u(A(0x1C2A28)+4)
+    previous=(word&0x3FFFFFF)<<2
+    if word>>26!=2 or delay or not 0x06000000<=previous<0x08000000:raise ValueError('Unknown online actor frame chain')
+    for hook,target,size in ((fusion.ELIGIBILITY_HOOK,fusion.ELIGIBILITY,8),(fusion.BEGIN_HOOK,fusion.BEGIN,8),
+                             (fusion.COMMIT_HOOK,fusion.COMMIT,4)):
+        if ram[hook:hook+size]!=(struct.pack('<I',(2<<26)|(target>>2))+bytes(4))[:size]:
+            raise ValueError('Fusion entry chain changed')
+    site=draw_site();call=u(site);draw_previous=(call&0x3FFFFFF)<<2
+    if call>>26!=3 or not 0x07000000<=draw_previous<0x08000000:raise ValueError('Unknown kill-feed render owner')
+    settings=mod_settings.validate_settings(settings or {})
+    fusion_mode=mod_settings.FUSION_MODES.index(settings[mod_settings.COOP_FUSION_KEY])
+    hidden=hide_bits(fusion_mode,*(settings.get(key,True) for key in CAPTION_KEYS))
+    control=struct.pack('<10I',MAGIC,u(core.ACTORS),u(core.MODE+4),fusion_mode,0,hidden,NETPLAY_MARK,previous,
+                        resolver_previous,draw_previous)
+    parts=program(previous,resolver_previous,not hidden&HIDE_OWNER,not hidden&HIDE_COUNTDOWN,netplay=True,
+                  draw_previous=draw_previous)
+    parts+=[(CONTROL,control),(ROWS,bytes(modes.emitted_actors()*STRIDE)),(TEXT,text_data()),
+            (NETPLAY_TEXT,netplay_text_data(settings)),
+            (A(0x1C2A28),seats.views.jump(TICK)),(fusion.ELIGIBILITY_HOOK,seats.views.jump(ELIGIBILITY)),
+            (fusion.BEGIN_HOOK,seats.views.jump(BEGIN)),(fusion.COMMIT_HOOK,struct.pack('<I',(2<<26)|(COMMIT>>2))),
+            (site,struct.pack('<I',(3<<26)|(DRAW>>2)))]
+    return dict(blocks=[dict(address=p,expected_hex=ram[p:p+len(b)].hex(),data_hex=b.hex()) for p,b in parts],
+                resolver_hook=seats.views.jump(PAD),previous=dict(frame=previous,resolver=resolver_previous,
+                                                                  draw=draw_previous))

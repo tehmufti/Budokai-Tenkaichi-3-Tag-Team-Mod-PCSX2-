@@ -2,7 +2,8 @@
 
 The director is armed only after its complete disc-backed choreography has been
 loaded. A missing clip must never replace the requested move with guessed poses,
-spend a fighter's charge, or leave any fighter held. Online preparation leaves this mechanic disabled.
+spend a fighter's charge, or leave any fighter held. Online, every fighter's input comes
+from its own synchronized controller record.
 """
 import math
 import struct
@@ -142,7 +143,7 @@ class Coordinator:
                 continue
             if offer:
                 for other in sorted(allies,key=lambda f:f.index):
-                    if (other.index != offer[0] and eligible(other) and other.target == offer[1]
+                    if (other.index != offer[0] and eligible(other) and (other.target == offer[1] or other.cpu)
                             and self.charge.get(other.index,0)>=self.limit
                             and (other.index in pressed or other.cpu)):
                         requester = roster[offer[0]]
@@ -209,6 +210,11 @@ def eligible_code(base=ELIGIBLE, *, ai_alias=False, victim=False, buffered=False
 
     Never interrupts a native bound move, reload, corpse, hit reaction, or a
     pending transition. The caller separately checks ally/enemy relationships.
+
+    A victim copy also admits a victim in a hit reaction (safety.HIT_REACTIONS) unless another team's hit caused
+    it (safety.HIT_SOURCE). For that it reads one more register, never written here: the index of a fighter of
+    the calling team, s1 at every call of the coordinator's copies (TICK, BUFFER_INPUT, the options' OFFER: the
+    caller; the dash BEGIN: the partner) and s0 at the CPU copy's (READY: the caller).
     """
     import tag_rush_safety as safety
     a=Assembler(base);a.li(8,CONTROL);a.lw(10,8,8)
@@ -233,6 +239,7 @@ def eligible_code(base=ELIGIBLE, *, ai_alias=False, victim=False, buffered=False
     a.lw(8,2,2376)
     if victim:
         for action in safety.LAUNCHED_ACTIONS:a.li(9,action);a.branch(4,8,9,'ordinary_or_launched')
+        safety.emit_hit_reaction(a,8,'hit_reaction',9)
     a.addiu(8,8,-11);a.i(11,9,8,169);a.branch(4,9,0,'no')
     a.label('ordinary_or_launched')
     if not buffered:
@@ -243,9 +250,16 @@ def eligible_code(base=ELIGIBLE, *, ai_alias=False, victim=False, buffered=False
             for bank in (0x1085,0x10AD):
                 a.i(36,8,2,bank+(flag>>3));a.i(12,8,8,1<<(flag&7));a.branch(5,8,0,'no')
     for off in (3480,3500,3512):a.lw(8,2,off);a.branch(5,8,0,'no')
+    a.label('admitted')
     a.li(8,core.TABLE);a.r(0,9,0,4,2);a.r(0x21,8,8,9);a.lw(3,8)
     if buffered:a.move(3,12)
     a.jr();a.label('no');a.move(2,0);a.move(3,0);a.jr()
+    if victim:
+        # A hit reaction (launched flight is admitted above, as before): only when the callers' own team caused it.
+        # A victim that is being hit has the next hit pending on many frames (request, damage words): that does
+        # not withdraw the call. The dash and the scene still wait for a frame without them (VICTIM_PREFLIGHT).
+        a.label('hit_reaction');a.move(15,31);a.move(14,16 if ai_alias else 17);a.call(safety.HIT_SOURCE)
+        a.move(31,15);a.branch(5,8,0,'admitted');a.jump('no')
     data=a.finish();assert len(data)<=VICTIM_ELIGIBLE-ELIGIBLE;return data
 
 
@@ -265,7 +279,7 @@ def emit_admitted_model(a,model,fail):
 def emit_rush_window(a,actor,fail,label,*,cpu_decision=False):
     """Native handlers that dispatch 2013E0's 0x100000 special-input bit.
 
-    11/13/14 admit it directly. Charge55 excludes entry/recovery animation54.
+    11/13/14 and Charge55 (including entry/exit animation54) admit it directly.
     Smash71..76 never enables that input bit; wait for its normal recovery.
     t0/t1/t2 only. This applies to the initiator, not a consenting helper.
     """
@@ -281,13 +295,15 @@ def emit_rush_window(a,actor,fail,label,*,cpu_decision=False):
         a.label(label+'_human')
     a.lw(8,actor,2376)
     for action in (11,13,14):a.li(9,action);a.branch(4,8,9,label)
-    a.li(9,55);a.branch(5,8,9,fail);a.li(9,54)
-    for off in (2420,2424):a.lw(8,actor,off);a.branch(4,8,9,fail)
+    a.li(9,55);a.branch(5,8,9,fail)
     a.label(label)
 
 
-def input_code():
-    """Frame-start edges and consumption, through each actor's routed pad."""
+def input_code(opts=None):
+    """Frame-start edges and consumption, through each actor's routed pad.
+
+    opts (tag_options.hooks, None = today's bytes): Charge Ki + Triangle + Right through opts CHORD, what a taken
+    chord consumes through opts MASK, and opts INPUT once per frame."""
     a=Assembler(INPUT);save(a);a.li(16,CONTROL)
     a.lw(8,16);a.li(9,MAGIC);a.branch(5,8,9,'done')
     a.sw(0,16,C['requested'])
@@ -307,11 +323,15 @@ def input_code():
     a.li(8,coop_controller.MERGED);a.branch(4,22,8,'next')
     a.li(23,1);a.r(4,23,20,23);a.lw(24,22,328)
     a.i(12,8,24,CHORD_BUTTONS);a.li(9,CHORD_BUTTONS);a.branch(5,8,9,'not_held')
+    if opts and opts['second']:a.move(4,20);a.move(5,24);a.call(opts['CHORD']);a.branch(5,2,0,'held')
     # Native polling and the extra-pad encoder already apply the same
     # half-tilt/dominant-axis rule. Use that left-stick alias, never the
     # independent right-stick0x100000 bit or a new arbitrary deadzone.
     a.li(9,LEFT_INPUT);a.r(0x24,8,24,9);a.branch(5,8,0,'held')
     a.label('not_held')
+    # 2c: releasing the chord (any part of it) ends this fighter's retry; without an offer its refusal line shows.
+    import tag_options as notes
+    notes.emit_notes_ready(a,'retry_ended');a.move(4,20);a.call(notes.RETRY_END);a.label('retry_ended')
     # Keep the latch through a partially released chord. It rearms only when
     # Triangle and Left are both released (holding Charge itself is fine).
     a.li(9,CONSUME_INPUT);a.r(0x24,8,24,9);a.branch(5,8,0,'masked')
@@ -319,7 +339,7 @@ def input_code():
     for off in (C['last_held'],C['consumed']):a.lw(8,16,off);a.r(0x24,8,8,9);a.sw(8,16,off)
     a.jump('next')
     a.label('held');a.lw(8,16,C['last_held']);a.r(0x24,9,8,23)
-    a.r(0x25,8,8,23);a.sw(8,16,C['last_held']);a.branch(5,9,0,'masked')
+    a.r(0x25,8,8,23);a.sw(8,16,C['last_held']);a.branch(5,9,0,'retry')
     a.call(INPUT_GATE);a.branch(4,2,0,'next');a.lw(8,16,C['active']);a.branch(5,8,0,'masked')
     a.lw(8,16,C['approaching']);a.branch(5,8,0,'masked')
     a.r(0,8,0,20,5);a.li(9,METERS);a.r(0x21,8,8,9)
@@ -329,6 +349,10 @@ def input_code():
     a.lw(9,16,C['consumed']);a.r(0x25,9,9,23);a.sw(9,16,C['consumed'])
     a.lw(9,8);a.lw(10,16,C['charge_ticks']);a.r(0x2B,9,9,10);a.branch(5,9,0,'masked')
     a.lw(8,16,C['requested']);a.r(0x25,8,8,23);a.sw(8,16,C['requested'])
+    # 2c: the press is a call; while the chord stays held it is asked again every frame (RETRY_TICKS).
+    notes.emit_notes_ready(a,'masked');a.move(4,20);a.call(notes.RETRY_ARM);a.jump('masked')
+    a.label('retry');notes.emit_notes_ready(a,'masked');a.move(4,20);a.call(notes.RETRY_STEP);a.branch(4,2,0,'masked')
+    a.lw(8,16,C['requested']);a.r(0x25,8,8,23);a.sw(8,16,C['requested'])
     a.label('masked');a.lw(8,16,C['consumed']);a.r(0x24,8,8,23);a.branch(4,8,0,'next')
     # Keep Charge, consume direction+attack so a declined offer cannot turn
     # into an accidental native Blast2 or movement on the following update.
@@ -337,10 +361,15 @@ def input_code():
     # right-stick/camera input and later non-left movement remain available.
     a.lw(8,22,328);a.li(9,ANALOG_LEFT);a.r(0x24,8,8,9);a.branch(4,8,0,'digital_only')
     for off in (304,308):a.sw(0,22,off)
-    a.label('digital_only');a.li(9,~CONSUME_INPUT)
+    a.label('digital_only')
+    if opts and opts['second']:a.move(4,20);a.move(5,22);a.call(opts['MASK']);a.move(9,2)
+    else:a.li(9,~CONSUME_INPUT)
     for off in PRESS_WORDS:a.lw(8,22,off);a.r(0x24,8,8,9);a.sw(8,22,off)
     a.label('next');a.addiu(20,20,1);a.jump('scan')
-    a.label('done');a.call(BUFFER_INPUT);restore(a);a.jr();data=a.finish();assert INPUT+len(data)<=TICK;return data
+    a.label('done');a.call(BUFFER_INPUT)
+    if opts:a.call(opts['INPUT'])
+    else:notes.emit_notes_ready(a,'no_notes');a.call(notes.NOTE_TICK);a.label('no_notes')
+    restore(a);a.jr();data=a.finish();assert INPUT+len(data)<=TICK;return data
 
 
 def buffer_input_code():
@@ -363,17 +392,17 @@ def buffer_input_code():
     actors.model(a,21,22,'discard');safety.emit_non_giant_model(a,22,'discard');emit_admitted_model(a,22,'discard')
     a.li(8,participation.CONTROL);a.lw(9,8,12);a.lw(10,8,16);a.r(0x27,10,10,0);a.r(0x24,9,9,10)
     a.li(23,1);a.r(4,23,17,23);a.r(0x24,9,9,23);a.branch(4,9,0,'discard')
-    a.lw(8,21,2376);a.addiu(8,8,-11);a.i(11,8,8,169);a.branch(4,8,0,'discard')
+    a.lw(8,21,2376);a.addiu(8,8,-11);a.i(11,8,8,169);a.branch(4,8,0,'discard_hit')
     for flag in map(safety.FLAG,(0xB,0xBE,0x125,0x126,0x135)):
         for bank in (0x1085,0x10AD):
-            a.i(36,8,21,bank+(flag>>3));a.i(12,8,8,1<<(flag&7));a.branch(5,8,0,'discard')
+            a.i(36,8,21,bank+(flag>>3));a.i(12,8,8,1<<(flag&7));a.branch(5,8,0,'discard_hit')
     a.li(8,core.TABLE);a.r(0,9,0,17,2);a.r(0x21,8,8,9);a.lw(24,8)
     a.r(0x2B,8,24,20);a.branch(4,8,0,'discard')
     if modes.squad_feature('tag_attacks'):modes.emit_enemy(a,17,24,'discard','buffer_victim')
     else:a.r(0x26,8,17,24);a.i(12,8,8,1);a.branch(4,8,0,'discard')
     a.li(8,METERS);a.r(0,9,0,17,5);a.r(0x21,8,8,9);a.lw(9,8);a.lw(10,16,C['charge_ticks'])
     a.r(0x2B,9,9,10);a.branch(5,9,0,'discard')
-    a.move(4,24);a.call(BUFFER_TARGET);a.branch(4,2,0,'discard')
+    a.move(4,24);a.call(BUFFER_TARGET);a.branch(4,2,0,'discard_busy')
     a.r(0x24,8,18,23);a.branch(4,8,0,'old_intent')
     a.sw(2,19,20);a.sw(3,19,24);a.lw(8,3,12);a.sw(8,19,28)
     a.sw(21,19);a.sw(22,19,4);a.lw(8,22,12);a.sw(8,19,8);a.sw(24,19,12)
@@ -396,8 +425,8 @@ def buffer_input_code():
     a.lw(8,19,16);a.i(12,8,8,0xFF00);a.li(9,0x10000|SMASH_BUFFER_TICKS)
     a.r(0x25,8,8,9);a.sw(8,19,16)
     a.label('strict_gate');a.call(GATE);a.branch(4,2,0,'age')
-    a.move(4,17);a.call(ELIGIBLE);a.branch(4,2,0,'age')
-    a.move(4,2);a.call(safety.PREFLIGHT);a.branch(4,2,0,'age')
+    a.move(4,17);a.call(ELIGIBLE);a.branch(4,2,0,'age_hit')
+    a.move(4,2);a.call(safety.PREFLIGHT);a.branch(4,2,0,'age_hit')
     # Accepting another fighter's existing invitation can interrupt ordinary
     # helper actions as before. Starting our own dash uses native rush timing.
     squads=modes.squad_feature('tag_attacks')
@@ -413,11 +442,16 @@ def buffer_input_code():
     a.li(8,core.POINTERS);a.r(0,9,0,25,2);a.r(0x21,8,8,9);a.lw(4,8)
     a.call(safety.PREFLIGHT);a.branch(4,2,0,'age');a.jump('check_target')
     a.label('offer_next');a.addiu(25,25,1 if squads else 2);a.jump('find_offer')
-    a.label('request_window');emit_rush_window(a,21,'age','native_rush_window')
+    a.label('request_window');emit_rush_window(a,21,'age_hit','native_rush_window')
     a.label('check_target')
-    a.move(4,24);a.call(VICTIM_ELIGIBLE);a.branch(4,2,0,'age')
-    a.move(4,2);a.call(safety.VICTIM_PREFLIGHT);a.branch(4,2,0,'age')
+    a.move(4,24);a.call(VICTIM_ELIGIBLE);a.branch(4,2,0,'age_busy')
+    a.move(4,2);a.call(safety.VICTIM_PREFLIGHT);a.branch(4,2,0,'age_busy')
     a.lw(8,16,C['requested']);a.r(0x25,8,8,23);a.sw(8,16,C['requested']);a.jump('discard')
+    # 2c: the reason a retried call waits (the line shown if it never gets an offer).
+    import tag_options as notes
+    a.label('age_hit');a.li(5,notes.K_HIT);a.jump('age_why')
+    a.label('age_busy');a.li(5,notes.K_BUSY)
+    a.label('age_why');notes.emit_notes_ready(a,'age');a.move(4,17);a.call(notes.NOTE_WHY)
     a.label('age');a.lw(8,16,C['manager']);a.lw(8,8,628);a.branch(4,8,0,'age_running')
     # Bits8+ bound even a long native pause: never leave an old human intent
     # waiting indefinitely behind an unrelated cinematic.
@@ -425,6 +459,9 @@ def buffer_input_code():
     a.branch(4,9,0,'discard');a.sw(8,19,16);a.jump('next')
     a.label('age_running');a.lw(8,19,16);a.addiu(8,8,-1);a.i(12,9,8,255)
     a.branch(4,9,0,'discard');a.sw(8,19,16);a.jump('next')
+    a.label('discard_hit');a.li(5,notes.K_HIT);a.jump('discard_why')
+    a.label('discard_busy');a.li(5,notes.K_BUSY)
+    a.label('discard_why');notes.emit_notes_ready(a,'discard');a.move(4,17);a.call(notes.NOTE_WHY)
     a.label('discard');a.sw(0,19,16)
     a.label('next');a.addiu(17,17,1);a.addiu(19,19,INPUT_BUFFER_STRIDE);a.jump('next_actor')
     a.label('clear_all');a.li(19,INPUT_BUFFERS);a.li(20,modes.ENGINE_ACTORS)
@@ -432,7 +469,10 @@ def buffer_input_code():
     a.label('done');restore(a);a.jr();data=a.finish();assert BUFFER_INPUT+len(data)<=INPUT_GATE;return data
 
 
-def tick_code():
+def tick_code(opts=None,cpu_accept=True):
+    """opts (tag_options.hooks, None = today's bytes): the accept loop's ELIGIBLE through opts ACCEPT and a human
+    offer's VICTIM_ELIGIBLE through opts OFFER (the extra cost, the chosen side).
+    cpu_accept False (CPU Tag Attacks off): a CPU teammate never accepts; only a human partner's press does."""
     import tag_rush_safety as safety
     import tag_rush_approach as approach
     import tag_rush_camera as camera
@@ -503,19 +543,22 @@ def tick_code():
     a.label('charged');a.sw(8,18,T['charge']);a.r(0x2B,8,8,9);a.branch(5,8,0,'next_team')
     a.lw(8,16,C['active']);a.branch(5,8,0,'next_team')
     a.lw(21,18,T['inviter']);a.li(9,-1);a.branch(4,21,9,'offer')
-    a.lw(8,16,C['clock']);a.lw(9,18,T['expiry']);a.r(0x2B,8,8,9);a.branch(4,8,0,'cancel')
-    a.move(4,21);a.call(ELIGIBLE);a.branch(4,2,0,'cancel')
-    emit_rush_window(a,2,'cancel','inviter_window',cpu_decision=True)
+    a.lw(8,16,C['clock']);a.lw(9,18,T['expiry']);a.r(0x2B,8,8,9);a.branch(4,8,0,'cancel_partner')
+    a.move(4,21);a.call(ELIGIBLE);a.branch(4,2,0,'cancel_hit')
+    emit_rush_window(a,2,'cancel_hit','inviter_window',cpu_decision=True)
     a.lw(22,18,T['target']);a.branch(5,3,22,'cancel')
-    a.move(4,22);a.call(VICTIM_ELIGIBLE);a.branch(4,2,0,'cancel')
+    a.move(4,22);a.call(VICTIM_ELIGIBLE);a.branch(4,2,0,'cancel_busy')
     if squads:a.move(20,0)
     else:a.i(12,20,17,1)
     a.label('accept');a.r(0x2B,8,20,19);a.branch(4,8,0,'next_team');a.branch(4,20,21,'accept_next')
     if squads:modes.emit_same_team(a,20,21,'accept_next')       # the inviter itself was skipped just above
-    a.move(4,20);a.call(ELIGIBLE);a.branch(4,2,0,'accept_next');a.branch(5,3,22,'accept_next')
+    a.move(4,20);a.call(opts['ACCEPT'] if opts and opts['cost'] else ELIGIBLE);a.branch(4,2,0,'accept_next')
+    # A human partner consents on the same target; a CPU partner's lock-on is its AI's pick (often a bystander standing
+    # next to the victim), so it joins on the inviter's target.
+    a.branch(4,3,22,'partner_target');a.lw(8,2,0x1278);a.branch(4,8,0,'accept_next');a.label('partner_target')
     a.r(0,8,0,20,5);a.li(9,METERS);a.r(0x21,8,8,9);a.lw(9,8,T['charge']);a.lw(10,16,C['charge_ticks'])
     a.r(0x2B,9,9,10);a.branch(5,9,0,'accept_next')
-    a.lw(8,2,0x1278);a.branch(5,8,0,'accepted')
+    a.lw(8,2,0x1278);a.branch(5,8,0,'accepted' if cpu_accept else 'accept_next')
     a.li(8,1);a.r(4,8,20,8);a.lw(9,16,C['requested']);a.r(0x24,8,8,9);a.branch(4,8,0,'accept_next')
     a.label('accepted');a.move(4,21);a.move(5,20);a.move(6,22);a.call(approach.BEGIN)
     # BEGIN owns the initiator's configured attempt cost. The partner pays
@@ -529,9 +572,16 @@ def tick_code():
     if squads:
         a.r(0x2B,8,22,19);a.branch(4,8,0,'offer_next');modes.emit_other_team(a,20,22,'offer_next')
     else:a.r(0x26,8,20,22);a.i(12,8,8,1);a.branch(4,8,0,'offer_next')
-    a.move(4,22);a.call(VICTIM_ELIGIBLE);a.branch(4,2,0,'offer_next')
+    a.move(4,22);a.call(opts['OFFER'] if opts else VICTIM_ELIGIBLE);a.branch(4,2,0,'offer_next')
     a.sw(20,18,T['inviter']);a.sw(22,18,T['target']);a.lw(8,16,C['clock']);a.addiu(8,8,REQUEST_SECONDS*ACTOR_HZ);a.sw(8,18,T['expiry']);a.jump('next_team')
     a.label('offer_next');a.jump('next_team')
+    # 2c: why the offer was withdrawn (the human caller's refusal line; NOTE_SET skips CPU callers).
+    import tag_options as notes
+    # (No installed-notes check here: the notes are installed with every tag install; TICK has little room.)
+    a.label('cancel_partner');a.addiu(5,0,notes.K_PARTNER);a.jump('cancel_note')
+    a.label('cancel_hit');a.addiu(5,0,notes.K_HIT);a.jump('cancel_note')
+    a.label('cancel_busy');a.addiu(5,0,notes.K_BUSY)
+    a.label('cancel_note');a.move(4,21);a.call(notes.NOTE_SET)
     a.label('cancel');a.li(8,-1);a.sw(8,18,T['inviter']);a.sw(0,18,T['expiry'])
     a.label('next_team');a.addiu(18,18,METER_STRIDE);a.addiu(17,17,1);a.branch(5,17,19,'team')
     a.lw(8,16,C['active']);a.branch(4,8,0,'done');a.label('scene_step');a.call(STEP);a.jump('done')
@@ -542,6 +592,21 @@ def tick_code():
     a.label('cancel_mark');a.sw(8,16,C['end_check'])
     a.label('cancel_scene');a.li(4,1);a.call(FINISH)
     a.label('done');restore(a);a.jr();data=a.finish();assert TICK+len(data)<=BUFFER_INPUT;return data
+
+
+# CPU Tag Attacks (feature_preferences 'tag_team_rush_cpu_attacks'), every team alike. on: today's install.
+# answer: the CPU decision hooks (tag_rush_cpu.hooks) are not installed, so no CPU starts a tag attack; a CPU teammate
+# still accepts a player's call. off: also no CPU accepts (tick_code cpu_accept=False); two players still can.
+CPU_KEY='tag_team_rush_cpu_attacks'
+CPU_MODES=('cpu_tag_on','cpu_tag_answer','cpu_tag_off')
+def cpu_mode(settings):
+    mode=(settings or {}).get(CPU_KEY,CPU_MODES[0])
+    return mode if mode in CPU_MODES else CPU_MODES[0]
+def cpu_calls(settings):return cpu_mode(settings)=='cpu_tag_on'
+def cpu_answers(settings):return cpu_mode(settings)!='cpu_tag_off'
+def cpu_config_items(settings):
+    """The install hash gets the mode only when it is not on (an 'on' match keeps today's record)."""
+    return {} if cpu_calls(settings) else {CPU_KEY:cpu_mode(settings)}
 
 
 def frame_code(previous,bootstrap=False):

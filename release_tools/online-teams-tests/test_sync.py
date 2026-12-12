@@ -1,5 +1,5 @@
 """Online sync after the multi-team stages 3d (teammate revive) and 3e (tag attacks): the hash rows of teammate
-revive in a room of three to five teams, the kit's synced copies, tag attacks offline only (no game, emulator or
+revive in a room of three to five teams, the kit's synced copies, tag attack state (no game, emulator or
 network peer).
 
 Run: python -m unittest discover -s release_tools/online-teams-tests -p 'test_*.py'
@@ -65,7 +65,9 @@ class ReviveRows(unittest.TestCase):
         self.assertEqual(len(kit_match.squad_rows(spec(5, revive_enabled=False))), team)
         self.assertEqual(len(kit_match.squad_rows(spec(3, revive_enabled=True))), team + 21)
         self.assertEqual(kit_match.squad_rows(spec(3, revive_enabled=True))[:team], list(netplay_state_hash.squad_rows()))
-        self.assertEqual(kit_match.squad_rows(spec(0, revive_enabled=True)), [])            # two teams: as it was
+        # two teams (C2e): revive rows too; the online fusion's rows when fusion is on (netplay_fusion)
+        self.assertEqual(kit_match.squad_rows(spec(0, revive_enabled=True, fusion_enabled=False)),
+                         list(netplay_state_hash.revive_rows()))
         self.assertEqual(kit_match.squad_rows(dict(mode='ffa', gameplay=dict(revive_enabled=True))), [])
         self.assertEqual(kit_match.squad_rows(None), [])
         self.assertFalse(kit_settings.default_gameplay()['revive_enabled'])
@@ -77,7 +79,7 @@ class ReviveRows(unittest.TestCase):
         off, _ = kit_match.current_table(spec(3))
         on, _ = kit_match.current_table(spec(3, revive_enabled=True))
         self.assertGreater(len(on), len(off))
-        self.assertEqual(kit_match.current_table(spec(0, revive_enabled=True)), kit_match.current_table(spec(0)))
+        self.assertNotEqual(kit_match.current_table(spec(0, revive_enabled=True)), kit_match.current_table(spec(0)))
 
     def test_a_tree_without_the_rows_cannot_play_teams(self):
         source = inspect.getsource(kit_spec.squad_policy)
@@ -138,8 +140,75 @@ class Fusion(unittest.TestCase):
 
 
 class TagAttacks(unittest.TestCase):
-    def test_they_stay_off_in_the_hosts_copy_and_have_no_rows(self):
-        self.assertIs(kit_settings.FORCED['tag_team_rush_enabled'], False)
+    def test_tag_rows_belong_to_their_own_feature(self):
+        self.assertIn('tag_team_rush_enabled', kit_settings.GAMEPLAY)
+        match = dict(mode='teams', teams=[[0,2],[1,3]])
+        self.assertTrue(kit_match.team_tags(match))
+        self.assertFalse(kit_match.team_tags(dict(match, mode='ffa')))
+        self.assertFalse(kit_match.team_tags(dict(match, teams=[[0],[1]])))
+        self.assertFalse(kit_match.team_tags(dict(match, team_count=4)))
+        self.assertTrue(kit_match.team_tags(dict(match, team_count=3)))
+        self.assertFalse(kit_match.team_tags(dict(match, gameplay=dict(tag_team_rush_enabled=False))))
+        rows = kit_match.tag_rows(match)
+        covered = {a + 4*i for _, _, a, _, n, _ in rows for i in range(n)}
+        self.assertIn(kit_settings.TAG, covered)
+        self.assertIn(kit_settings.CHASE + 0x180, covered)
+        for word in (kit_settings.TAG_METER_SHOW, kit_settings.CHASE+112, kit_settings.CHASE+116):
+            self.assertNotIn(word, covered)
+
+    def test_lockstep_hash_covers_ten_fighters_with_fusion_revive_and_both_team_moves(self):
+        sys.path.append(str(TOOLS))
+        import netplay_view
+        import netplay_core as nc
+        from test_netplay_core import Machine, base_image
+        room = dict(teams=[[1]*5, [2]*5], mode='teams', gameplay=dict(revive_enabled=True, fusion_enabled=True))
+        extra = list(netplay_view.hash_rows()) + kit_match.squad_rows(room)
+        rows = nc.table_rows('lean', extra)
+        m = Machine(base_image(10, seed=5), start_state=nc.ANY, mode=nc.PLAYBACK, delay=0, extra_rows=extra)
+        m.update()
+        expected = nc.reference_hash(m.cpu.buffer, rows=rows)
+        before = m.cpu.instructions
+        m.update()
+        actual = m.hashes()[1]
+        self.assertLess(m.cpu.instructions - before, 11000)
+        self.assertEqual((actual['classes'], actual['combined'], actual['words']), expected)
+
+    def test_only_a_fully_installed_packet_can_be_retired(self):
+        import struct
+        from unittest.mock import patch
+        import native_preparation as prep
+        import netplay_core as core
+        import kit_inject
+        import tag_plan_engine as engine
+        self.assertLessEqual(kit_inject.END, engine.DATA3)
+        ram = bytearray(prep.PACKET + prep.CAPACITY)
+        length, dst = 0x200000, 0x02200000
+        struct.pack_into('<4I', ram, prep.PACKET, dst, length, 16, length + 16)
+        struct.pack_into('<10I', ram, prep.CONTROL, 0, 9, 9, 1, 0, 0, 0, 1, 16 + 2*length, 0)
+        after = prep.PACKET + 16 + length
+        ram[dst:dst+length] = ram[after:after+length] = b'x'*length
+        with patch.object(prep, 'captured_transport', return_value=True):
+            self.assertEqual(kit_match.retire_tag_packet(ram), [(core.BASE, bytes(core.END-core.BASE))])
+            ram[dst] = 0
+            with self.assertRaises(ValueError):
+                kit_match.retire_tag_packet(ram)
+            ram[dst] = ord('x')
+            ram[prep.CONTROL+8] = 8
+            with self.assertRaises(ValueError):
+                kit_match.retire_tag_packet(ram)
+
+    def test_display_options_are_local_and_survive_resync(self):
+        import struct
+        k = kit_settings
+        mem = {k.TAG: k.TAG_MAGIC, k.TAG_ONLINE: k.TAG_ONLINE_MAGIC, k.CHASE: k.CHASE_MAGIC,
+               k.TAG_METER_SHOW: 1, k.CHASE + 116: 10, k.CHASE + 112: 62}
+        for visible in (False, True):
+            values = dict(tag_team_rush_show_meter=visible, tag_team_rush_chase_large_hud=visible)
+            for word, data in k.local_blocks(lambda p: mem.get(p, 0), values):
+                mem[word] = struct.unpack('<I', data)[0]
+            self.assertEqual((mem[k.TAG_METER_SHOW], mem[k.CHASE + 112]), (int(visible), 62*visible))
+        self.assertFalse(set(values) & set(k.GAMEPLAY))
+        self.assertTrue(set(values) <= {k for _, keys in kit_settings.local_groups() for k in keys})
         rows = netplay_state_hash.squad_rows() + netplay_state_hash.revive_rows()
         for _, _, address, _, words, _ in rows:
             self.assertFalse(0x06D00000 <= address < 0x06D80000, hex(address))             # the tag reservation

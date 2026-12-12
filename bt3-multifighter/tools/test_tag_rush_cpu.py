@@ -62,6 +62,17 @@ def decision(c,logical=0):
 
 
 class CpuTagTests(unittest.TestCase):
+    def test_online_cpu_uses_its_ultimate_decision_only_with_lockstep_receipt(self):
+        import tag_rush_bootstrap as boot
+        c=machine()
+        for offset,value in ((0,boot.NETPLAY_MAGIC),(4,1),(8,2),(0x74,4),(0xf8,16)):
+            c.w(boot.NETPLAY_CONTROL+offset,value)
+        self.assertEqual(ready(c),0)
+        c.w(boot.ONLINE,boot.ONLINE_MAGIC)
+        self.assertEqual(ready(c),1)
+        decision(c); emit(c); frame(c)
+        self.assertEqual(c.calls,[(0,2,1)])
+
     def test_approved_cpu_decision_can_follow_launched_target_without_human_cancel_bypass(self):
         for action in (213,214,223):
             c=machine();c.w(ACTORS[0]+2376,62);c.w(ACTORS[1]+2376,action)
@@ -102,9 +113,17 @@ class CpuTagTests(unittest.TestCase):
         self.assertEqual(c.u(meter(0,'inviter')),0xFFFFFFFF,'a button pulse is not a new native decision')
         emit(c,word=0);decision(c);emit(c);self.assertEqual(c.u(meter(0,'inviter')),0)
 
-    def test_approved_native_action_retries_after_brief_victim_hit_reaction(self):
+    def test_approved_native_action_takes_a_victim_in_a_hit_reaction_at_once(self):
+        # The call rule: hit stun (192) no longer makes the target busy (no hit log here: the callers' own hit).
         c=machine();decision(c)
         c.w(ACTORS[1]+2376,192)
+        self.assertEqual(emit(c),0x200)
+        self.assertEqual(c.u(meter(0,'inviter')),0)
+        frame(c);self.assertEqual(c.calls,[(0,2,1)])
+
+    def test_approved_native_action_retries_after_brief_victim_busy_state(self):
+        c=machine();decision(c)
+        c.w(ACTORS[1]+2376,216)                       # lying down: still a busy target
         self.assertEqual(emit(c),0x200)
         self.assertEqual(c.u(meter(0,'cpu_ticket')),2)
         self.assertEqual(c.u(meter(0,'inviter')),0xFFFFFFFF)
@@ -153,7 +172,7 @@ class CpuTagTests(unittest.TestCase):
     def test_pending_decision_ends_with_native_action_or_invalid_context(self):
         for ended in ('other_action','invalid_depth','wrong_context'):
             with self.subTest(ended=ended):
-                c=machine();decision(c);c.w(ACTORS[1]+2376,192);emit(c)
+                c=machine();decision(c);c.w(ACTORS[1]+2376,216);emit(c)      # a busy target (lying down)
                 if ended=='other_action':c.w(c.ai_base+0x10+60,25)
                 elif ended=='invalid_depth':c.w(c.ai_base+0x10+44,9)
                 else:c.w(c.r[28]-0x5760,c.ai_base+0x1000)

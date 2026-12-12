@@ -733,7 +733,10 @@ class PrepCopy(kit_prepare_drive.GuestDrive):
         what the game wrote into SCENE."""
         self.progress('prep.confirm', 0, ETA['confirm'])
         self.leader_mark = len(self.watcher_lines())    # the copy's log lines from here on are this match's
-        time_word = kit_spec.scene_time(spec['native']['time'])
+        import kit_match
+        # Preparing new tag animations on a fast emulator can spend even the entire
+        # 180s timer behind the cover. Conversion restores it for all players.
+        time_word = 0 if kit_match.team_tags(spec) else kit_spec.scene_time(spec['native']['time'])
         self.ensure_pad()                       # its own PINE connections, before this step holds one
         for attempt in range(5):
             try:
@@ -1107,7 +1110,11 @@ class PrepCopy(kit_prepare_drive.GuestDrive):
         try:
             self.progress('prep.settings', 0, ETA['settings'])
             t = time.time()
-            self.write_settings(spec.get('gameplay') or {}, spec.get('services') or {}, language)
+            import kit_match
+            rules = dict(spec.get('gameplay') or {})
+            # A hub, solo duel or free-for-all never carries the team-only programs.
+            rules['tag_team_rush_enabled'] = kit_match.team_tags(spec)
+            self.write_settings(rules, spec.get('services') or {}, language)
             self.write_native(spec)
             timings['settings'] = round(time.time() - t, 1)
             self.check()

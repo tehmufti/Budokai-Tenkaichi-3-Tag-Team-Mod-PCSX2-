@@ -54,6 +54,8 @@ def profile_assets():
 def fixture(*,four=False):
     ram=bytearray(0x8000000)
     for address,native,_ in install.cpu_tags.hooks():put(ram,address,native)
+    if install.fx_verbs is not None:
+        for address,native,_ in install.fx_verbs.hooks():put(ram,address,native)   # the aura update hook site
     put(ram,install.recovery.HOOK,install.recovery.NATIVE_HOOK)
     put(ram,install.audio_queue.HOOK,install.audio_queue.NATIVE_HOOK)
     put(ram,install.beam_audio.HOOK,install.beam_audio.NATIVE_HOOK)
@@ -198,6 +200,7 @@ class TagInstallTests(unittest.TestCase):
                          (len(hp.JOINTS),4,3*hp.STRIDE,hp.ACQUISITION_FRAMES))
         with patch.object(scene,'installation',return_value=complete_plan()),\
              patch.object(install,'review_playtest_assets'),\
+             patch.object(install.beam_audio,'sound_index',return_value=(bytes(512),bytes(8))),\
              patch.object(install.beam_audio,'disc_bank',return_value=bank):
             ram=fixture();apply(ram,self.build(ram,reviewed_assets=True))
             self.assertEqual(ram[hp.DATA:hp.DATA+len(table)],table)
@@ -334,6 +337,7 @@ class TagInstallTests(unittest.TestCase):
         bank=install.beam_audio.disc_bank(str(install.selected_iso()));ram=fixture()
         with patch.object(scene,'installation',return_value=complete_plan()),\
              patch.object(install,'review_playtest_assets'),\
+             patch.object(install.beam_audio,'sound_index',return_value=(bytes(512),bytes(8))),\
              patch.object(install.beam_audio,'disc_bank',return_value=bank):
             plan=self.build(ram,local_playtest=True);apply(ram,plan)
             self.assertEqual(u(ram,tag.CONTROL+install.pose_profiles.TABLE_OFFSET),install.pose_profiles.DATA)
@@ -403,6 +407,7 @@ class TagInstallTests(unittest.TestCase):
         with patch.object(install.assets,'character_admission',side_effect=admission),\
              patch.object(scene,'installation',return_value=complete_plan()),\
              patch.object(install,'review_playtest_assets'),\
+             patch.object(install.beam_audio,'sound_index',return_value=(bytes(512),bytes(8))),\
              patch.object(install.beam_audio,'disc_bank',return_value=bank):
             plan=self.build(ram,reviewed_assets=True)
         self.assertTrue(plan['usable']);apply(ram,plan)
@@ -709,6 +714,22 @@ class AssetCacheTests(unittest.TestCase):
                 iso.write_bytes(b'a different ISO');_,key3=install.cached_assets(iso)
                 self.assertNotEqual(key,key3);self.assertEqual(build.call_count,3)
 
+    def test_a_pose_cache_as_large_as_full_plan_ranges_is_read_back_not_rebuilt(self):
+        # With every tag plan active the cache was ~3.9 MB (BT3) / ~4.8 MB (BT4), over the old 2 / 4 MiB bound: each
+        # launch refused the file it had written and read the disc again. Every plan range full is still read back.
+        plan=assets()
+        plan['blocks']+=[(lo,bytes(range(256))*((hi-lo)//256)) for lo,hi in sorted(install.plan_engine.RANGES)]
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);iso=root/'disc.iso';iso.write_bytes(b'local fixture')
+            with patch.object(install,'CACHE_ROOT',root/'cache'),patch.object(install.assets,'build_assets',return_value=plan) as build:
+                first,key=install.cached_assets(iso);size=(root/'cache'/(key+'.json')).stat().st_size
+                self.assertGreater(size,4*1024*1024);self.assertLess(size,install.POSE_CACHE_LIMIT)
+                again,_=install.cached_assets(iso)
+                self.assertEqual(first,again);self.assertEqual(build.call_count,1)
+                with patch.object(install,'POSE_CACHE_LIMIT',size-1):
+                    install.cached_assets(iso)
+                self.assertEqual(build.call_count,2)              # past the bound: refused and rebuilt, as before
+
     def test_cached_assets_cannot_escape_or_overlap_the_pose_reservation(self):
         for kind in ('outside','overlap','descriptor'):
             plan=assets()
@@ -756,3 +777,18 @@ class CostumeBoundsTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+# These tests are about the scenes the game plays without plans (the old phases, the native special pair, the
+# installer's records of them): the module selects that build itself and restores the environment afterwards, so a
+# plain run of the suite (plans active) checks the same thing.
+import os as _plans_os
+from unittest import mock as _plans_mock
+_PLANS_OFF = _plans_mock.patch.dict(_plans_os.environ, {'TAGTEAM_TAG_PLANS': 'none'})
+
+
+def setUpModule():
+    _PLANS_OFF.start()
+
+
+def tearDownModule():
+    _PLANS_OFF.stop()

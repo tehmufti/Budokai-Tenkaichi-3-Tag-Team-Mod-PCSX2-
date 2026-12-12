@@ -83,9 +83,15 @@ def iso_of(profile, folder):
     path = profile.get('iso')
     expected = str(profile.get('iso_sha256') or '').lower()
     location = _json(folder / 'iso-location.json')
-    if (expected and isinstance(location, dict) and isinstance(location.get('path'), str)
-            and str(location.get('sha256', '')).lower() == expected and Path(location['path']).is_file()):
-        path = location['path']
+    if expected and isinstance(location, dict) and str(location.get('sha256', '')).lower() == expected:
+        # Its path relative to the folder first (a portable setup moved with its ISO), then the absolute path.
+        relative = location.get('relative')
+        candidates = [Path(folder) / relative] if (isinstance(relative, str) and relative
+                                                   and not Path(relative).is_absolute()) else []
+        candidates += [Path(location['path'])] if isinstance(location.get('path'), str) else []
+        for candidate in candidates:
+            if candidate.is_file():
+                return str(candidate.resolve())
     return path
 
 

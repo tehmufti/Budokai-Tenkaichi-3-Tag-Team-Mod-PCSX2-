@@ -24,6 +24,7 @@ import player_slot_labels
 import scenario_menu
 import tag_tournament
 import gauntlet_mode
+import rumble_mode
 import squad_setup
 import squad_select
 
@@ -32,10 +33,12 @@ ALT_OFF,ALT_ON=0x06C40000,0x06C61000
 MAGIC=0x324D4E42
 CHECKPOINT_WAIT,PENDING_CHOICE=0xD0,0xD4
 # Choice numbers stay stable across additions and native return routing.
-SELECTIONS=old.SELECTIONS+(('teams',2),('teams',0),('training',1),('training',2),('training_coop',2),('teams',4),('ffa',4),('coop',4),('training',4),('training_coop',4),('teams',3),('ffa',3),('coop',3),('training',3),('training_coop',3),('tournament',0),('gauntlet',0))
+SELECTIONS=old.SELECTIONS+(('teams',2),('teams',0),('training',1),('training',2),('training_coop',2),('teams',4),('ffa',4),('coop',4),('training',4),('training_coop',4),('teams',3),('ffa',3),('coop',3),('training',3),('training_coop',3),('tournament',0),('gauntlet',0),('rumble',0))
 # Root row 4 is the Tag Team Tournament (tag_tournament.CHOICE commits its setup panel, then Dragon World Tour).
 # Root row 5 is the Fighter Gauntlet (gauntlet_mode.CHOICE commits its setup panel, then Team Battle).
-PAGES=((0,1,2,3,4,5,6),(4,5,1,0,6,7),(4,5,1,0,6,7),(5,1,0,7),(4,5,1,0,7),(5,1,0,7),(0,1,2,3,4,5,6,7),(0,1,2,3,7))
+# Root row 6 is the Royal Rumble (root label cell 7, unused on the root before; rumble_mode.CHOICE commits its
+# setup panel, then Team Battle or Free-for-all). Mod Settings (cell 6) is the last root row.
+PAGES=((0,1,2,3,4,5,7,6),(4,5,1,0,6,7),(4,5,1,0,6,7),(5,1,0,7),(4,5,1,0,7),(5,1,0,7),(0,1,2,3,4,5,6,7),(0,1,2,3,7))
 # Page 7, "How many teams?", comes between Team Battle and its players page: 2 / 3 / 4 / 5 Teams, Back, on its own
 # atlas pair. TEAMS keeps the chosen count while the players page is shown (0 or 2: the ordinary two teams; 3..5: the
 # team setup follows the players row). SQUAD_VALID / SQUAD_ROWS / SQUAD_TEAM_OF are that setup's receipt for the
@@ -43,6 +46,7 @@ PAGES=((0,1,2,3,4,5,6),(4,5,1,0,6,7),(4,5,1,0,6,7),(5,1,0,7),(4,5,1,0,7),(5,1,0,
 TEAMS_PAGE=7
 TEAMS_OFF,TEAMS_ON=0x06600000,0x06621000
 TEAMS,SQUAD_VALID,SQUAD_ROWS,SQUAD_TEAM_OF=0x15C,0x160,0x164,0x168
+RUMBLE_CAP_VALID,RUMBLE_CAP_ROWS=0xE4,0xE8
 SQUAD_CHOICES=(1,7,8,12,17)      # Team Battle's rows: 1 Player, 2 Players, CPU Only, 4 Players, 3 Players
 assert services.TEAMS_PAGE==TEAMS_PAGE and TEAMS_PAGE==len(PAGES)-1
 assert (squad_setup.TEAMS,squad_setup.VALID,squad_setup.ROWS,squad_setup.TEAM_OF)==(TEAMS,SQUAD_VALID,SQUAD_ROWS,SQUAD_TEAM_OF)
@@ -174,6 +178,7 @@ def payload():
     a.label('root_choice');a.addiu(10,0,6);a.branch(4,13,10,'settings')
     a.addiu(10,0,4);a.addiu(15,0,tag_tournament.CHOICE);a.branch(4,13,10,'commit')
     a.addiu(10,0,5);a.addiu(14,0,gauntlet_mode.PAGE);a.branch(4,13,10,'page')
+    a.addiu(10,0,7);a.addiu(15,0,rumble_mode.CHOICE);a.branch(4,13,10,'commit')
     a.addiu(10,0,2);a.branch(4,13,10,'scenarios')
     # Team Battle asks how many teams first; the count starts empty.
     a.branch(5,13,0,'root_page');a.sw(0,8,TEAMS);a.addiu(14,0,TEAMS_PAGE);a.jump('page');a.label('root_page')
@@ -220,8 +225,8 @@ def payload():
     a.label('redraw');a.call(services.RESET)
     a.label('consume');a.li(12,old.PAD);a.lw(10,12,0x150);a.sw(10,8,28);a.sw(0,12,0x18C);a.sw(0,12,0x190);a.jump('return')
     a.label('stock');a.sw(0,8,64);a.sw(0,8,68);a.sw(0,8,60);a.addiu(10,0,4);a.sw(10,8,4);a.addiu(10,0,6);a.sw(10,8,12);a.jump('restore_owned')
-    a.label('commit');a.sw(0,8,team_assignment.VALID);a.sw(0,8,SQUAD_VALID)
-    for choice in tuple(team_assignment.CHOICES)+(tag_tournament.CHOICE,gauntlet_mode.CHOICE):
+    a.label('commit');a.sw(0,8,team_assignment.VALID);a.sw(0,8,SQUAD_VALID);a.sw(0,8,RUMBLE_CAP_VALID)
+    for choice in tuple(team_assignment.CHOICES)+(tag_tournament.CHOICE,gauntlet_mode.CHOICE,rumble_mode.CHOICE):
         a.addiu(10,0,choice);a.branch(4,15,10,'assign_teams')
     # Three to five teams: 1 Player and CPU Only open the team setup as well (the other rows open it above).
     a.lw(10,8,TEAMS);a.i(11,10,10,3);a.branch(5,10,0,'commit_ready')
@@ -300,7 +305,7 @@ def _control(ram,obj,atlases,settings):
 
 def _assets(ram,obj,atlases,settings):
     blocks=[]
-    root=assets.LABELS[:4]+('Tag Team Tournament','Fighter Gauntlet')+assets.LABELS[6:]
+    root=assets.LABELS[:4]+('Tag Team Tournament','Fighter Gauntlet',assets.LABELS[6],'Royal Rumble')
     for name,dest,limit,labels in (('off',OFF,ON,root),('on',ON,services.TEXT,root),
             ('off',ALT_OFF,ALT_ON,('4 Players','3 Players')+assets.LABELS[2:6]+('CPU Only','Back')),
             ('on',ALT_ON,ALT_ON+0x21000,('4 Players','3 Players')+assets.LABELS[2:6]+('CPU Only','Back')),
@@ -404,6 +409,7 @@ class Controller:
         self.team_count=0                          # teams of the last committed Team Battle (0: the ordinary two)
         self.tournament=tag_tournament.Controller()
         self.gauntlet=gauntlet_mode.Controller()
+        self.rumble=rumble_mode.Controller()
         self.scenarios=scenario_menu.Controller(self.settings)
         # Assemble immutable programs, badges and logo during boot, before
         # the user reaches the main menu. These do not inspect or mutate RAM.
@@ -434,7 +440,8 @@ class Controller:
             # the host until the fully staged, freshly owned menu is published.
             self.pending_return_page=return_page
             self.custom_match=False
-        if p.read_u32(CONTROL)==MAGIC:p.write_u32(CONTROL+16,0)
+        if p.read_u32(CONTROL)==MAGIC:
+            p.write_u32(CONTROL+16,0);p.write_u32(CONTROL+RUMBLE_CAP_VALID,0)
         for off in (4,12,20):p.write_u32(old.CONTROL+off,0)
         self.active=False;self.dismissed=False;self.last_choice=None;self.await_restore=True
 
@@ -450,13 +457,15 @@ class Controller:
         if self.tournament.menu_tick(p):return None
         self.gauntlet.settings=self.gauntlet.panel.settings=self.settings
         if self.gauntlet.menu_tick(p):self.fast=False;return None
+        self.rumble.settings=self.rumble.panel.settings=self.settings
+        if self.rumble.menu_tick(p):return None
         if self.owned and p.read_u32(CONTROL)==MAGIC:
             button=input_binding.LABELS[self.settings.get('menu_toggle_button','select')]
             hint=('['+button+']: '+localization.tr('Original game menu',self.settings)) if self.settings.get('show_menu_toggle_hint',True) else ''
             self.fast=self.gauntlet.pager.tick(p,self.settings,hint)
         else:self.fast=False
         if (p.read_u32(team_assignment.MENU)==team_assignment.MAGIC and p.read_u32(team_assignment.MENU+team_assignment.STATE)==1
-                and p.read_u32(team_assignment.MENU+team_assignment.CHOICE) in (gauntlet_mode.CHOICE,tag_tournament.CHOICE)):
+                and p.read_u32(team_assignment.MENU+team_assignment.CHOICE) in (gauntlet_mode.CHOICE,tag_tournament.CHOICE,rumble_mode.CHOICE)):
             return None      # published just now: its own panel takes it on the next tick
         self.squad_menu.settings=self.settings
         if self.squad_menu.tick(p,self.team_menu):return None

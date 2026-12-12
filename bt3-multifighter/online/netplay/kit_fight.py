@@ -27,6 +27,7 @@ import threading
 import time
 from pathlib import Path
 
+import kit_lobby
 import kit_lockstep
 import kit_match
 import kit_net
@@ -135,6 +136,11 @@ class FightMixin:
 
     # ---- host: Start ---------------------------------------------------------------------------------------------------
     def match_delay(self):
+        """The input delay of the next match: the room's choice (F7), or with 'auto' the measured rule (the worst
+        path between two players; a player's own Advanced value, the host's included, replaces the measurement)."""
+        choice = kit_lobby.delay_choice((self.lobby.room or {}).get('input_delay'))
+        if choice != 'auto':
+            return choice
         seats = self.lobby.seats()
         rtts = [self.members[m]['rtt'] for m in seats if m in self.members]
         forced = [d for d in [self.cfg.get('delay')] + [self.members[m].get('request_delay') for m in seats
@@ -174,7 +180,9 @@ class FightMixin:
         # otherwise rebuild normally rather than loading an under-buffered VM.
         if prefetched and prefetched.get('spec_sha') == sha and \
                 (prefetched.get('options') or None) == options and prefetched.get('max_stall') == self.args.max_stall and \
-                type(prefetched.get('delay')) is int and delay <= prefetched['delay'] <= 30:
+                type(prefetched.get('delay')) is int and (delay == prefetched['delay'] or (
+                    kit_lobby.delay_choice((lob.room or {}).get('input_delay')) == 'auto' and
+                    delay <= prefetched['delay'] <= 30)):
             delay = prefetched['delay']
         title = kit_spec.title(spec, view)
         self.startup_started_at = time.perf_counter()
@@ -2173,7 +2181,7 @@ class FightMixin:
             u, full = self.link.u32, 0xFFFFFFFF
             stage = str(c.get('stage'))
             count = min(u(0xD8084), 10)
-            teams = self.link.read(kit_spec.squad_policy().SQUAD + 16, 12)       # SQUAD.team_of
+            teams = self._test_teams(u, count)
             by = int(c['by']) if c.get('by') is not None else int(self.my_slot())
             body = int(c['body']) if c.get('body') is not None else \
                 next(i for i in range(count) if i != by and teams[i] == teams[by])
@@ -2181,24 +2189,29 @@ class FightMixin:
             row = lambda a: a + kit_prepare.HP_ROW + min(u(a + kit_prepare.HP_SLOT), 4) * kit_prepare.HP_STRIDE
             a_by, a_body = actor(by), actor(body)
             writes = []
+            if stage == 'still' and not getattr(self, 'test_still', None):
+                writes = self._test_still_writes(u, [i for i in range(count) if teams[i] != teams[by]
+                                                     and teams[i] != 0xFF])
             if stage == 'ko':
                 writes = [(row(a_body), 0, full), (row(a_by) + 20, 600000, full),
                           (row(a_by), u(row(a_by) + 4), full)]
-                policy = kit_spec.squad_policy()
-                table = self.link.read(policy.SQUAD + policy.SQUAD_FIELDS['team_of'], 12)
-                self.test_revive_calmed = []
-                for i in range(count):
-                    if table[i] != table[by] and table[i] != 0xFF and u(actor(i) + 0x1278) == 1:
-                        writes.append((actor(i) + 0x1278, 0, full))
-                        self.test_revive_calmed.append(i)
+                if not getattr(self, 'test_still', None):
+                    writes += self._test_still_writes(u, [i for i in range(count) if teams[i] != teams[by]
+                                                          and teams[i] != 0xFF])
             elif stage == 'place':
-                pos = self.link.read(a_body + 0x10, 12)
-                writes = [(a_by + 0x10 + 4 * k, int.from_bytes(pos[4 * k:4 * k + 4], 'little'), full)
-                          for k in range(3)]
+                import fresh_team_combat as core
+                m_by, m_body = (u(core.MODELS + 4 * u(a + 12)) for a in (a_by, a_body))
+                root = lambda m: struct.unpack('<3f', self.link.read(m + 2416, 12))
+                target, here = root(m_body), root(m_by)
+                target = (target[0] + 6.0, target[1], target[2])          # beside the body, inside the radius
+                other = struct.unpack('<3f', self.link.read(m_by + 2384, 12))
+                f32 = lambda v: struct.unpack('<I', struct.pack('<f', v))[0]
+                writes = [(m_by + 2416 + 4 * k, f32(target[k]), full) for k in range(3)]
+                writes += [(m_by + 2384 + 4 * k, f32(other[k] + target[k] - here[k]), full) for k in range(3)]
                 if u(row(a_by) + 20) < 300000:
                     writes.append((row(a_by) + 20, 600000, full))
             elif stage == 'release':
-                writes = [(actor(i) + 0x1278, 1, full) for i in getattr(self, 'test_revive_calmed', [])]
+                writes = self._test_wake_writes()
             at = self.session.schedule(writes)[1] if writes else None
             r = lambda i, offset: u(0x070BF100 + 64 * i + offset)
             import fresh_team_combat
@@ -2206,10 +2219,104 @@ class FightMixin:
             self.say(f'TEST revive {stage}: body {body} hp {hp} action {u(a_body + 0x948)} recovering '
                      f'{r(body, 44)} | by {by} target {r(by, 4)} progress {r(by, 8)} revives {r(by, 52)} short '
                      f'{r(by, 56)} stock {u(row(a_by) + 20)} lockon {u(fresh_team_combat.TABLE + 4 * by)} '
-                     f'tag {u(0x06D08000):#x}/{u(0x06D75FF0):#x}'
+                     f'tag {u(0x06D08000):#x}/{u(0x06D75FF0):#x} | ' + self._test_revive_owners(u, a_by, by)
+                     + ' | ' + self._test_revive_why(u, by, body)
                      + (f' | scheduled for frame {at}' if at is not None else ''))
         except Exception as error:  # noqa: BLE001 - a test hook never ends a fight
             self.say(f'TEST revive failed: {type(error).__name__}: {error}')
+
+    def _test_teams(self, u, count):
+        """Test only: the team of every fighter (three to five teams: the team table; two: physical & 1)."""
+        spec = (self.match or {}).get('spec') or {}
+        if spec.get('team_count'):
+            policy = kit_spec.squad_policy()
+            return list(self.link.read(policy.SQUAD + policy.SQUAD_FIELDS['team_of'], 12))[:count]
+        return [i & 1 for i in range(count)]
+
+    def _test_still_writes(self, u, fighters):
+        """Test only: these fighters stand still (a seated, unmasked slot reads neutral input)."""
+        import netplay_core as nc
+        full, out, self.test_still = 0xFFFFFFFF, [], []
+        for i in fighters:
+            a = u(kit_verify.POINTERS + 4 * i)
+            seat = nc.SEAT_CONTROL + nc.SF['seats'] + 4 * i
+            if not 0x100000 <= a < 0x8000000 - 0x1300 or u(nc.CONTROL + nc.F['mask']) >> i & 1:
+                continue
+            self.test_still.append((i, a, u(a + 0x1278), u(seat)))
+            out += [(a + 0x1278, 0, full), (a + 0x127C, 0, full), (a + 0x1280, 0, full), (a + 0x1284, 0, full),
+                    (seat, i, full)]
+        return out
+
+    def _test_wake_writes(self):
+        import netplay_core as nc
+        out = []
+        for i, a, cpu, seat in getattr(self, 'test_still', None) or []:
+            out += [(a + 0x1278, cpu, 0xFFFFFFFF), (nc.SEAT_CONTROL + nc.SF['seats'] + 4 * i, seat, 0xFFFFFFFF)]
+        self.test_still = []
+        return out
+
+    @staticmethod
+    def _test_revive_owners(u, actor, by):
+        """Test only: teammate_revive's 'a human may channel' words for fighter `by`."""
+        try:
+            import spectator_switch as spectator
+            import spectator_takeover as takeover
+            import quad_controller as quad
+            import quad_lifecycle as seats
+            c = spectator.CONTROL
+            two = dict(magic=hex(u(c)), version=u(c + takeover.F['version']),
+                       human_ports=hex(u(c + takeover.F['human_ports'])),
+                       owned=[u(c + takeover.F['owned'] + 4 * p) for p in range(2)])
+            four = dict(magic=hex(u(quad.CONTROL)), owned=[u(seats.CONTROL + seats.F['owned'] + 4 * p)
+                                                          for p in range(4)])
+            return (f'owners by {by}: cpu_driven {u(actor + spectator.CPU_DRIVEN)} action {u(actor + 0x948)} '
+                    f'two-seat {two} four-seat {four} | ' + FightMixin._test_revive_gate(u))
+        except Exception as error:  # noqa: BLE001 - a test hook never ends a fight
+            return f'owners: {type(error).__name__}: {error}'
+
+    def _test_revive_why(self, u, by, body):
+        """Test only: teammate_revive eligible() words of the reviver and the body."""
+        try:
+            import struct
+            import fresh_team_combat as core
+            import extra_reload_requests as reloads
+            out = {}
+            for name, i in (('by', by), ('body', body)):
+                a = u(kit_verify.POINTERS + 4 * i)
+                model_index = u(a + 12)
+                model = u(core.MODELS + 4 * model_index) if model_index < 16 else 0
+                out[name] = dict(
+                    action=u(a + 0x948), queued=[u(a + o) for o in (2380, 2388, 2392, 2396, 2400)],
+                    busy=[u(a + o) for o in (3480, 3500, 3512, 0xFE0)],
+                    flags=self.link.read(a + 0x1085, 0x30).hex(), flags2=self.link.read(a + 0x10AD, 0x30).hex(),
+                    model_index=model_index, model=[u(model + o) for o in (4, 8, 16)] if model else None,
+                    reload=u(reloads.RECORDS + (i - 2) * 64 + 4) if i >= 2 else None,
+                    pos=[round(v, 1) for v in struct.unpack('<3f', self.link.read(a + 16, 12))])
+            return f'why {out}'
+        except Exception as error:  # noqa: BLE001 - a test hook never ends a fight
+            return f'why: {type(error).__name__}: {error}'
+
+    @staticmethod
+    def _test_revive_gate(u):
+        """Test only: the words teammate_revive's TICK and GATE read before its rows (each must be as named)."""
+        try:
+            from native_map import A
+            import fresh_team_combat as core
+            import team_participation as part
+            import team_start_gate as start
+            import teammate_revive as revive
+            manager = u(A(0x2FEB14))
+            battle = u(A(0x2FEB38))
+            words = dict(pair4_0=u(core.PAIR + 4), start_0=u(start.CONTROL), scene_3900_0=hex(u(A(0x3337B8))),
+                         live_1=u(A(0x3337C0)), manager628_0=u(manager + 628) if 0x100000 <= manager < 0x7FFFE00
+                         else None, part5=u(part.CONTROL), director3=u(battle) if 0x100000 <= battle < 0x7FFFE00
+                         else None, result_0=u(A(0x333700)), revive=hex(u(revive.CONTROL)),
+                         rv_manager=u(revive.CONTROL + 4) == manager, part_manager=u(part.CONTROL + 4) == manager)
+            import native_preparation as native_prep
+            words['native_hold16_0'] = u(native_prep.CONTROL + 16)
+            return f'gate {words}'
+        except Exception as error:  # noqa: BLE001 - a test hook never ends a fight
+            return f'gate: {type(error).__name__}: {error}'
 
     def cmd_test_fusion(self, c):
         """TEST HOOK ONLY (--test-hooks): a fusion between teammates, set up with DATA writes that every PC
@@ -2250,6 +2357,10 @@ class FightMixin:
                             writes += [(row(i) + 20, u(row(i) + 24), full), (row(i), u(row(i) + 4), full)]
                 elif stage == 'fall' and consumed:
                     writes = [(row(i), 0, full) for i in pair if not consumed >> i & 1]
+                elif stage == 'calm':
+                    writes = self._test_still_writes(u, [i for i in here if team(i) != team(by)])
+                elif stage == 'wake':
+                    writes = self._test_wake_writes()
             at = self.session.schedule(writes)[1] if writes else None
 
             def character(i):
@@ -2259,9 +2370,25 @@ class FightMixin:
             self.say(f'TEST fusion {stage}: consumed {consumed:#x} present {present:#x} pair {pair} chars '
                      f'{[character(i) for i in pair]} hp {[hp(i) for i in pair]} stock '
                      f'{[u(row(i) + 20) for i in pair]} action {[u(actors[i] + 0x948) for i in pair]} alive '
-                     f'{alive}' + (f' | scheduled for frame {at}' if at is not None else ''))
+                     f'{alive} | {self._test_fusion_row(u, by)} | {self._test_revive_gate(u)}' +
+                     (f' | scheduled for frame {at}' if at is not None else ''))
         except Exception as error:  # noqa: BLE001 - a test hook never ends a fight
             self.say(f'TEST fusion failed: {type(error).__name__}: {error}')
+
+    @staticmethod
+    def _test_fusion_row(u, by):
+        """Test only: the online fusion's words for the team row of fighter `by` (multiplayer_fusion)."""
+        try:
+            import multiplayer_fusion as multi
+            if u(multi.CONTROL) != multi.MAGIC:
+                return 'online fusion: not installed'
+            r = multi.ROWS + multi.STRIDE * (by & 1)
+            words = {k: u(r + off) for k, off in multi.F.items()
+                     if k in ('status', 'partner', 'initiator', 'recipient', 'leader_seat', 'partner_seat')}
+            return (f'online fusion row {by & 1}: {words} clock {u(multi.CONTROL + 16)} mode '
+                    f'{u(multi.CONTROL + 12)} mark {u(multi.CONTROL + 24):#x}')
+        except Exception as error:  # noqa: BLE001 - a test hook never ends a fight
+            return f'online fusion: {type(error).__name__}: {error}'
 
     def cmd_test_key(self, c):
         if not self.args.test_hooks or not self.emulator or not self.emulator.pid:

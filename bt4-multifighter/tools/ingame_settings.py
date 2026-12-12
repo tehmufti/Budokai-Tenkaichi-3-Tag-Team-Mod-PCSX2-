@@ -76,6 +76,7 @@ POLICIES = (None, True, False)   # Default, Allow, Block (mod_settings npc_trans
 POLICY_LABELS = {None: 'Default', True: 'Allow', False: 'Block'}
 # Display only: a row is dimmed while its master switch does not enable it.
 DEPENDS = {
+    'tag_team_rush_cpu_attacks': ('tag_team_rush_enabled', True),
     'tag_team_rush_damage': ('tag_team_rush_enabled', True),
     'tag_team_rush_charge_seconds': ('tag_team_rush_enabled', True),
     'tag_team_rush_keep_meter_on_miss': ('tag_team_rush_enabled', True),
@@ -84,6 +85,13 @@ DEPENDS = {
     'tag_team_rush_shared_camera': ('tag_team_rush_enabled', True),
     'tag_team_rush_sacrifice_enabled': ('tag_team_rush_enabled', True),
     'tag_team_rush_sacrifice_multiplier': ('tag_team_rush_sacrifice_enabled', True),
+    'tag_team_rush_cost': ('tag_team_rush_enabled', True),
+    'tag_team_rush_second_input': ('tag_team_rush_enabled', True),
+    'tag_team_rush_chase': ('tag_team_rush_enabled', True),
+    'tag_team_rush_chase_links': ('tag_team_rush_chase', True),
+    'tag_team_rush_chase_meter': ('tag_team_rush_chase', True),
+    'tag_team_rush_chase_large_hud': ('tag_team_rush_chase', True),
+    **{key: ('tag_team_rush_enabled', True) for key in mod_settings.TAG_DAMAGE_KEYS},
 
     'lockoff_button': ('lockoff_enabled', True),
     'lockoff_hold_seconds': ('lockoff_enabled', True),
@@ -351,6 +359,8 @@ class Controller:
 
     def value_text(self, key):
         value = self.values[key]
+        if value == 0 and key in mod_settings.TAG_ATTACK_DAMAGE_KEYS:
+            return localization.tr('General amount', self.values or None)
         if type(value) in (int, float):
             return format_number(value)
         return localization.value_label(value, self.values or None)

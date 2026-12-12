@@ -56,7 +56,24 @@ def frame():
     a.li(8,part.PRESENT);a.lw(8,8);a.li(9,part.CONSUMED);a.lw(9,9);a.r(0x27,9,9,0);a.r(0x24,8,8,9)
     a.addiu(9,0,1);a.r(4,9,18,9);a.r(0x24,8,8,9);a.branch(4,8,0,'next')
     a.move(4,20);a.call(feed.ROW);a.branch(4,2,0,'next');a.move(21,2);a.lw(22,21);a.branch(6,22,0,'next')
-    a.lw(8,16,FIELDS['health']);a.branch(4,8,0,'energy');a.lw(8,19,4);a.r(0x2A,9,22,8)
+    a.lw(8,16,FIELDS['health']);a.branch(4,8,0,'energy')
+    # A long charge is still part of the same attack. Start the refill delay
+    # at handback for its three actors only. Other dummies can heal normally.
+    import tag_team_rush as tag
+    a.li(10,tag.CONTROL);a.lw(8,10,tag.C['magic']);a.li(9,tag.MAGIC);a.branch(5,8,9,'practice_hit')
+    a.lw(8,10,tag.C['manager']);a.lw(9,16,4);a.branch(5,8,9,'practice_hit')
+    a.lw(8,10,tag.C['count']);a.branch(5,8,17,'practice_hit')
+    a.lw(8,10,tag.C['active']);a.branch(4,8,0,'practice_chase')
+    a.lw(8,10,tag.C['members']);a.li(9,1);a.r(4,9,18,9);a.r(0x24,8,8,9);a.branch(5,8,0,'practice_hold')
+    import tag_chase as chase
+    a.label('practice_chase');a.li(10,chase.CH);a.lw(8,10,chase.G['magic']);a.li(9,chase.MAGIC);a.branch(5,8,9,'practice_hit')
+    a.lw(8,10,chase.S['state']);a.branch(4,8,0,'practice_hit')
+    for role in ('a','b','victim'):
+        a.lw(8,10,chase.S[role]);a.branch(4,8,18,'practice_hold')
+    a.jump('practice_hit')
+    a.label('practice_hold')
+    a.lw(8,16,FIELDS['delay']);a.sw(8,19,8);a.jump('remember')
+    a.label('practice_hit');a.lw(8,19,4);a.r(0x2A,9,22,8)
     a.branch(4,9,0,'countdown');a.lw(8,16,FIELDS['delay']);a.sw(8,19,8)
     a.label('countdown');a.lw(8,19,8);a.branch(4,8,0,'heal');a.addiu(8,8,-1);a.sw(8,19,8);a.jump('remember')
     a.label('heal');a.lw(8,21,4);a.branch(6,8,0,'remember');a.li(9,1000000);a.r(0x2B,9,9,8);a.branch(5,9,0,'remember')

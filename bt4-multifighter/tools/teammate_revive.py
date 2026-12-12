@@ -36,9 +36,14 @@ MAGIC=0x52565631
 # 2 is the flat Sept 19 release, 3 added the ring wave and 4 adds only the
 # command pre-scan. Version 5 permits locomotion/taunts while channeling;
 # version 6 also permits native guard and its blocked chip damage.
+# Version 7 admits every fighter a player of an online room plays.
 # Every accepted older version keeps emitting its exact bytes.
-OPTIONS_VERSION=6
-VERSIONS=(2,3,4,5,OPTIONS_VERSION)
+# Version 8 is version 7 plus CPU helpers (cpu_revive, setting cpu_revive_teammates): the TICK asks the helper
+# planner once per update and lets an assigned CPU helper channel under the same checks. Off keeps version 7.
+NETPLAY_VERSION=7
+OPTIONS_VERSION=NETPLAY_VERSION
+HELPERS_VERSION=8
+VERSIONS=(2,3,4,5,6,NETPLAY_VERSION,HELPERS_VERSION)
 # The pre-scan walks at most this many rows. The value is fixed (not the
 # capacity of the build being emitted) so version 4 has one byte image; any
 # larger count takes the full barrier, which remains the authority.
@@ -48,6 +53,11 @@ CFG=dict(radius=64,radius_squared=68,health=72,recovery=76,ring=80,opacity=84,
 STRIDE=64
 RADIUS=40.0
 RECOVERY_TICKS=ACTOR_HZ
+# netplay_core's lockstep control and seat table (online matches only; the
+# reservation is zero offline). Literal here because the BT4 tools carry no
+# netplay_core module; test_revive_netplay_seats pins them to it.
+NETPLAY_CONTROL,NETPLAY_MAGIC,NETPLAY_MASK=0x07B01000,0x4E504331,0x1C
+NETPLAY_SEATS,NETPLAY_SEAT_MAGIC,NETPLAY_SLOTS=0x07B24000,0x4E505354,10
 NATIVE=elf_reader(elf_path(ROOT))[2]
 JUMP=lambda p:struct.pack('<2I',(2<<26)|(p>>2),0)
 F=dict(actor=0,target=4,progress=8,hp=12,lock_target=16,x=20,y=24,z=28,
@@ -192,13 +202,17 @@ def eligible(a,actor,index,dead,fail,mobile=False,guarding=False):
     for off in (768,772):a.lw(9,14,off);a.branch(4,8,9,fail)
     a.label(tag)
 
-def tick(waves=True,quad_support=False,mobile=True,guarding=True):
+def tick(waves=True,quad_support=False,mobile=True,guarding=True,netplay=True,helpers=False):
     a=Assembler(TICK);save(a);a.call(GATE);a.branch(4,2,0,'reset_all')
     a.li(8,core.PAIR+4);a.lw(8,8);a.branch(5,8,0,'done')
     a.li(8,start.CONTROL);a.lw(8,8);a.branch(5,8,0,'done')
     a.li(8,A(0x3337B8));a.lw(8,8);a.i(12,8,8,0x3900);a.branch(5,8,0,'done')
     a.li(8,A(0x3337C0));a.lw(8,8);a.addiu(9,0,1);a.branch(5,8,9,'done')
     a.lw(8,28,-22364);a.lw(8,8,628);a.branch(5,8,0,'done')
+    if helpers:
+        import cpu_revive
+        a.li(8,cpu_revive.CONTROL);a.lw(9,8);a.li(10,cpu_revive.MAGIC);a.branch(5,9,10,'plan_done')
+        a.call(cpu_revive.PLAN);a.label('plan_done')
     if waves:
         # One clock per active world update, shared by every corpse/viewport.
         # Rendering a second co-op view must not advance the animation twice.
@@ -215,7 +229,24 @@ def tick(waves=True,quad_support=False,mobile=True,guarding=True):
     a.label('not_recovering');a.lw(8,21);a.branch(6,8,0,'clear')
     # Only a current human assignment may channel. This includes adopted CPU
     # teammates and both co-op seats, and excludes abandoned original bodies.
+    if helpers:
+        # A CPU helper the planner sent to a fallen teammate channels like a player (cpu_revive).
+        import cpu_revive
+        cpu_revive.emit_assigned(a,8,18,temp=9);a.branch(5,8,0,'human')
     a.lw(8,20,spectator.CPU_DRIVEN);a.branch(5,8,0,'clear')
+    if netplay:
+        # Online, a human is a fighter that a live input slot of the room plays:
+        # seats[s] == this fighter with bit s of the slot mask set (a player who
+        # leaves loses both at one scheduled frame). Both words are lockstep
+        # state, identical on every PC. The takeover table names port 0 only
+        # online, so it is not asked there. Offline the magic is absent.
+        a.li(11,NETPLAY_CONTROL);a.lw(8,11);a.li(9,NETPLAY_MAGIC);a.branch(5,8,9,'local_owner')
+        a.lw(12,11,NETPLAY_MASK);a.li(11,NETPLAY_SEATS);a.lw(8,11);a.li(9,NETPLAY_SEAT_MAGIC)
+        a.branch(5,8,9,'clear');a.lw(8,11,4);a.branch(4,8,0,'clear')
+        for slot in range(NETPLAY_SLOTS):
+            a.i(12,9,12,1<<slot);a.branch(4,9,0,f'seat{slot}')
+            a.lw(8,11,16+4*slot);a.branch(4,8,18,'human');a.label(f'seat{slot}')
+        a.jump('clear');a.label('local_owner')
     a.li(11,spectator.CONTROL);a.lw(8,11);a.li(9,spectator.MAGIC);a.branch(5,8,9,'clear')
     a.lw(8,11,takeover.F['version']);a.addiu(9,0,takeover.VERSION);a.branch(5,8,9,'clear')
     a.lw(8,11,spectator.FIELDS['manager']);a.lw(9,16,4);a.branch(5,8,9,'clear')
@@ -356,6 +387,17 @@ def barrier(base,previous,kind,prescan=False):
     restore(a,2);a.jr();a.label('native');restore(a);a.jump(previous)
     data=a.finish();assert len(data)<0x800;return data
 
+# GS ABGR of the prompt: the earlier pale yellow while getting up or reviving, red while the cost is not affordable.
+PROMPT_COLOURS = (0x80A0FFFF, 0x803848FF)
+
+
+def prompt_texts(cost):
+    """(getting up, cannot afford, reviving) for a cost in blast stocks (the prompt says what a revival costs)."""
+    stocks = f'{cost} BLAST STOCK' + ('' if cost == 1 else 'S')
+    return ('GETTING UP', f'NEED {stocks} TO REVIVE',
+            f'REVIVING TEAMMATE ({stocks})' if cost else 'REVIVING TEAMMATE')
+
+
 def draw():
     a=Assembler(DRAW);save(a);a.call(GATE);a.branch(4,2,0,'done')
     a.lw(17,28,-22176);pointer(a,17,832,'done');a.li(18,camera.SUCCESSOR_CONTROL+8)
@@ -368,12 +410,14 @@ def draw():
     a.label('subject');a.lw(4,18);a.move(5,17);a.call(RING)
     a.call(ACTOR);a.branch(4,2,0,'done')
     a.r(0,8,0,4,6);a.li(9,ROWS);a.r(0x2D,16,8,9)
-    a.lw(8,16,F['recovering']);a.branch(4,8,0,'channel');a.li(4,TEXT);a.jump('text')
-    a.label('channel');a.lw(8,16,F['insufficient']);a.branch(4,8,0,'progress');a.li(4,TEXT+64);a.jump('text')
-    a.label('progress');a.lw(8,16,F['target']);a.branch(4,8,0,'done');a.li(4,TEXT+128)
+    # The prompt names its cost; a revival the fighter cannot afford is red (PROMPT_COLOURS).
+    a.lw(8,16,F['recovering']);a.branch(4,8,0,'channel');a.li(4,TEXT);a.li(7,PROMPT_COLOURS[0]);a.jump('text')
+    a.label('channel');a.lw(8,16,F['insufficient']);a.branch(4,8,0,'progress');a.li(4,TEXT+64)
+    a.li(7,PROMPT_COLOURS[1]);a.jump('text')
+    a.label('progress');a.lw(8,16,F['target']);a.branch(4,8,0,'done');a.li(4,TEXT+128);a.li(7,PROMPT_COLOURS[0])
     a.label('text');a.lw(5,17,512);a.addiu(5,5,1792+8);a.r(0,5,0,5,4)
     a.lw(6,17,524);a.addiu(6,6,Y_ORIGIN+screen_y(-36));a.r(0,6,0,6,4)
-    a.li(7,0x80A0FFFF);a.addiu(8,0,1);a.addiu(9,0,32);a.call(feed.TEXT)
+    a.addiu(8,0,1);a.addiu(9,0,32);a.call(feed.TEXT)
     # Draw a proportional channel bar without changing any stock HUD option.
     a.lw(8,16,F['target']);a.branch(4,8,0,'done');a.lw(8,16,F['progress'])
     a.addiu(9,0,120);a.r(24,0,8,9);a.r(18,8,0);a.li(9,CONTROL);a.lw(9,9,20)
@@ -387,7 +431,8 @@ def program(previous,version=OPTIONS_VERSION):
     import teammate_revive_ring
     if version not in VERSIONS:raise ValueError('Unknown revival executable version')
     waves=version>=3
-    pieces=[(GATE,gate()),(ACTOR,actor()),(PREDICATE,predicate()),(TICK,tick(waves,mobile=version>=5,guarding=version>=6)),
+    pieces=[(GATE,gate()),(ACTOR,actor()),(PREDICATE,predicate()),
+            (TICK,tick(waves,mobile=version>=5,guarding=version>=6,netplay=version>=NETPLAY_VERSION,helpers=version>=HELPERS_VERSION)),
             (FRAME,frame(previous[0])),(DRAW,draw())]
     pieces+=teammate_revive_ring.pieces(waves)
     for base,tail,kind in zip(WRAPPERS[1:],previous[1:],('contact','damage','command','request')):
@@ -539,9 +584,12 @@ def build_memory(ram,settings=None,source='<prepared>'):
         if not 0x100000<=actor<=0x8000000-0x1600 or u(actor)!=i:raise ValueError('Invalid revival actor')
         struct.pack_into('<I',rows,i*STRIDE,actor)
     texts=bytearray(192)
-    for off,value in ((0,'GETTING UP'),(64,f'NEED {options[preferences.REVIVE_COST_KEY]} BLAST STOCKS'),(128,'REVIVING TEAMMATE')):
+    for off,value in zip((0,64,128),prompt_texts(options[preferences.REVIVE_COST_KEY])):
         b=localization.slot(value,64);texts[off:off+len(b)]=b
-    pieces=program(previous)+[(CONTROL,bytes(control)),(ROWS,bytes(rows)),(TEXT,bytes(texts))]
+    helpers=mode in (policy.TEAMS,policy.COOP) or (mode==policy.FFA and policy.squad_feature('revive'))
+    version=HELPERS_VERSION if options.get('cpu_revive_teammates') and helpers else OPTIONS_VERSION
+    struct.pack_into('<I',control,24,version)
+    pieces=program(previous,version)+[(CONTROL,bytes(control)),(ROWS,bytes(rows)),(TEXT,bytes(texts))]
     check=bytearray(ram)
     for p,b in pieces:check[p:p+len(b)]=b
     validate_memory(check)

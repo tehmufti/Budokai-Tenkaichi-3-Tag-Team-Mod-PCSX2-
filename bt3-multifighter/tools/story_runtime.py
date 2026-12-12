@@ -435,11 +435,22 @@ def cpu_init(copies,mission=None):
     from ai_shadow import AI_GLOBAL
     from team_six_ai import SHADOWS
     a=Assembler(CPU_INIT);abi.prologue(a)
+    # Generated Rumble and Gauntlet starters use menu settings. Convert
+    # with the game's own lookup, just as ADMIT does for later entrants.
+    source=(mission or {}).get('source')
+    generated=isinstance(source,dict) and source.get('kind') in ('royal-rumble','fighter-gauntlet')
     for index, actor, row, difficulty, behavior in copies:
-        a.li(8,row);a.li(9,difficulty);a.sw(9,8,0x38);a.li(9,behavior);a.sw(9,8,0x3C)
+        if generated:
+            a.li(4,difficulty);a.call(A(0x261738));a.move(5,2)
+            a.li(8,row);a.sw(5,8,0x38)
+        else:
+            a.li(8,row);a.li(9,difficulty);a.sw(9,8,0x38)
+        a.li(9,behavior);a.sw(9,8,0x3C)
         a.li(21,AI_GLOBAL);a.lw(22,21)
         if index>=2:a.li(8,SHADOWS[index]);a.sw(8,21)
-        a.li(4,index&1);a.li(5,difficulty);a.call(A(0x1BB478))
+        a.li(4,index&1)
+        if not generated:a.li(5,difficulty)
+        a.call(A(0x1BB478))
         a.li(4,index&1);a.li(5,behavior);a.call(A(0x1BB3E0))
         a.sw(22,21)
     if mission:
@@ -724,7 +735,9 @@ def build_memory(ram, mission, source='<prepared>'):
     manager,count=u(core.ACTORS),u(core.MODE+4)
     if count not in modes.ACTOR_COUNTS or (u(core.MODE),u(core.MODE+8),u(core.MODE+12))!=(1,manager,count):
         raise ValueError('Story mission requires a freshly prepared match')
-    if u(modes.CONTROL+12)!=modes.TEAMS:raise ValueError('Story missions currently use Team Battle')
+    # A Royal Rumble's mission may run on the free-for-all engine (its result chains FFA_DEFEAT, below).
+    rumble_ffa=u(modes.CONTROL+12)==modes.FFA and (d.get('source') or {}).get('kind')=='royal-rumble'
+    if u(modes.CONTROL+12)!=modes.TEAMS and not rumble_ffa:raise ValueError('Story missions currently use Team Battle')
     if d.get('stage') is not None and u(A(0x331DC8)+40)!=d['stage']['id']:
         raise ValueError(f"Choose the mission's arena: {d['stage'].get('name',d['stage']['id'])}")
     expected_mask=sum(1<<physical(f) for f in d['fighters'])
@@ -769,7 +782,9 @@ def build_memory(ram, mission, source='<prepared>'):
     previous=u(defeat.ENTRY)
     if previous>>26!=2 or u(defeat.ENTRY+4):raise ValueError('Native result hook changed')
     previous=(previous&0x03ffffff)<<2
-    if previous!=defeat.CODE:raise ValueError('Story results require the ordinary team defeat handler')
+    import battle_modes
+    if previous!=defeat.CODE and not (rumble_ffa and previous==battle_modes.FFA_DEFEAT):
+        raise ValueError('Story results require the ordinary team defeat handler')
     control=bytearray(128);struct.pack_into('<3I',control,0,MAGIC,manager,count)
     struct.pack_into('<I',control,52,FRESH)
     control[64:96]=bytes.fromhex(doc.digest(d))

@@ -57,6 +57,59 @@ def initialize(c):
 
 
 class BeamAudioTests(unittest.TestCase):
+    def beam_machine(self, who=22):
+        import fusion_audio_restore as original
+        c=machine();initialize(c)
+        meta=assets.BASE+0x1000;c.w(meta+8,90)
+        c.callbacks[staging.QUERY]=lambda m:m.r.__setitem__(2,meta)
+        c.w(assets.BASE+28,assets.OWN_CLASH_POSE|assets.BEAM_LEAD|assets.BEAM_PARTNER)
+        c.w(scene.ROWS+scene.STRIDE+scene.R['character'],who);c.w(c.models[1]+12,who)
+        data=original.bank_file(22,False)
+        row=c.audio+76*5
+        for off,val in ((0,0x92000),(4,0x180000),(8,0x183000),(24,beam._u(data,8)-beam._u(data,4)),
+                        (28,3712),(32,1728),(36,585728),(40,4096),(44,2048),(56,56)):
+            c.w(row+off,val)
+        return c,row
+
+    def test_extra_can_use_a_matching_beam_but_never_stop_its_owner(self):
+        c,row=self.beam_machine()
+        before=c.read(row,76)
+        for tick in (0,1,45,46):c.w(scene.STATE+scene.S['ticks'],tick);run(c,beam.TICK)
+        self.assertEqual(c.played,[(64,45,64,0),(32,53,64,0),(64,46,64,0),(32,54,64,0)])
+        c.w(tag.CONTROL+tag.C['active'],0);run(c,beam.TICK)
+        self.assertEqual(c.stopped,[64]);self.assertEqual(c.read(row,76),before)
+
+    def test_mismatched_unready_looped_and_muted_fall_back(self):
+        for off,value in ((0,0),(4,0),(8,0),(24,1),(36,123),(48,1),(52,1),(56,40),(63,32),(-1,0)):
+            c,row=self.beam_machine()
+            if off<0:
+                play=c.callbacks[A(0x124F88)]
+                c.callbacks[A(0x124F88)]=lambda m:m.r.__setitem__(2,0xFFFFFFFF) if m.r[4]==32 else play(m)
+            elif off==63:c.write(row+off,bytes([value]))
+            else:c.w(row+off,value)
+            run(c,beam.TICK);run(c,beam.TICK)
+            self.assertEqual(c.played,[(64,45,64,0)]*2,off)
+
+    def test_matching_disc_table_is_bounded_and_uses_only_technique_samples(self):
+        c,row=self.beam_machine()
+        wanted,banks=beam.sound_index(str(selected_iso()))
+        self.assertLessEqual(beam.BANKS+len(banks),beam.DATA)
+        self.assertEqual(len(banks),8+8*beam._u(banks,0))
+        c.r[16]=beam.STATE
+        for i in range(8,len(banks),8):
+            c.w(row+24,struct.unpack_from('<H',banks,i)[0]<<4)
+            samples=banks[i+2:i+8]
+            for phase in (0,1):
+                for index,source in enumerate(samples[phase*3:phase*3+3]):
+                    if not source:continue
+                    actor=wanted[phase::2].index(source)
+                    c.r[4:7]=[64,45+phase,actor];run(c,beam.ROUTE)
+                    self.assertEqual(c.r[4],32)
+                    self.assertIn(c.r[5],(45+phase,49+phase,53+phase))
+                    self.assertEqual(samples[beam.SAMPLES.index(c.r[5])],source)
+                    break
+
+
     def test_bank_contains_only_two_reviewed_effects_and_silence(self):
         import fusion_audio_restore as original
         source=original.bank_file(0,False);plan=beam.disc_bank(str(selected_iso()));data=plan['data']

@@ -220,6 +220,19 @@ class GauntletWorker(base.Worker):
         self.rollbacks = []         # finished rollback jobs (diagnostics)
 
     # ---------------------------------------------------------------- ordinary worker coexistence
+    def _new_candidate(self, ram):
+        # Royal Rumble budgets the 12 records for initial models, all reusable slots
+        # and one incoming fighter. A costume swap can pin a thirteenth record if
+        # its old bundle is still referenced. Keep the current outfit until the
+        # queue drains. In-flight loads and gameplay form requests still finish.
+        import rumble_runtime as rr
+        if base.u(ram, rr.RC) == rr.MAGIC and base.u(ram, runtime.CONTROL) == runtime.MAGIC:
+            count = min(base.u(ram, rr.RC + rr.R['count']), rr.MAX_ENTRANTS)
+            if any(base.u(ram, rr.ENTRANTS + i * rr.ENTRANT_STRIDE + rr.E['state']) == rr.QUEUED
+                   for i in range(count)):
+                return base.candidate(ram, costumes=False)
+        return super()._new_candidate(ram)
+
     def _poll(self, p):
         if self.job is not None:
             return False
@@ -432,9 +445,17 @@ class GauntletWorker(base.Worker):
                     raise GauntletError(f'{name}: the job did not finish')
                 return None
             job['timings'].append((name + ' done', time.perf_counter() - job['started']))
+            if name == 'retire' and status == 110 and not job.get('rollback'):
+                # Only the pre-release guards can report 110. Rebuild them on a fresh
+                # snapshot. Never retry an error after the first release call.
+                self.tolerated.add('retire')
+                if self._retry_retire(job):
+                    return None
             if status != 5:
                 raise GauntletError(f'{name}: job ended with status {status}')
             return self._next(p, job, name)
+        if phase == 'receipt':
+            return self._next(p, job, 'commit')
         if phase == 'retire-next':
             return self._retire_next(p, job)
         if phase == 'rollback-plan':
@@ -486,7 +507,17 @@ class GauntletWorker(base.Worker):
             actor = u(base.runner.core.POINTERS + 4 * P); model = u(base.runner.core.MODELS + 4 * u(actor + 12))
             if u(commit.AI_META) != 5 or u(commit.CONTROL + 36) != 1 or u(model + 12) != X:
                 raise GauntletError('Final identity check failed after the commit')
-            new = retire.receipt(ram, P)
+            # Snapshot again without replaying the completed commit if a fighter
+            # momentarily has its virtual ID during a CPU update.
+            job['phase'] = 'receipt'
+            try:
+                new = retire.receipt(ram, P)
+            except ValueError:
+                if job.get('receipt_retries', 0) >= 12:
+                    raise
+                job['receipt_retries'] = job.get('receipt_retries', 0) + 1
+                job['retry_at'] = self.clock() + 0.08
+                return None
             old = self.resources.get(P); self.resources[P] = new
             if old is not None:
                 self.retained.setdefault(P, []).append(old)
@@ -496,9 +527,12 @@ class GauntletWorker(base.Worker):
             pending = self.retained.get(P, [])
             if p.read_u32(retire.CONTROL + 32):
                 # The renderer was busy: the payload deferred and freed nothing; the bundle stays kept for the sweep.
+                if self._retry_retire(job):
+                    return None
                 job.setdefault('skipped', []).append(job.get('retiring'))
                 self.note(f'Gauntlet slot {P}: an old bundle stays loaded for now (renderer busy)')
             else:
+                job['retire_retries'] = 0
                 job['retired'] = job.get('retired', 0) + 1
                 if job.get('retiring') in pending:
                     pending.remove(job['retiring'])
@@ -517,6 +551,16 @@ class GauntletWorker(base.Worker):
     def kept(self):
         """How many superseded bundles are still loaded (each holds one of the 12 resource records)."""
         return sum(len(v) for v in self.retained.values())
+
+    def _retry_retire(self, job):
+        # Keep the replacement hidden while we take fresh snapshots. Once it
+        # enters the fight its gate closes and a later sweep must wait for a KO.
+        # Never release a resource without a successful capture and guest check.
+        attempts = job.get('retire_retries', 0)
+        if attempts >= 12:
+            return False
+        job.update(phase='retire-next', retry_at=self.clock() + 0.08, retire_retries=attempts + 1)
+        return True
 
     def _retire_next(self, p, job):
         """Retire the slot's superseded worker bundles, unheld; a reference still alive keeps one retained."""
@@ -537,6 +581,10 @@ class GauntletWorker(base.Worker):
                     # A newer model took this bundle's texture group number: free the bundle, keep the group.
                     c = retire.capture(view, owned, body_context=dict(context, preserve_texture=True))
             except ValueError as error:
+                # During a CPU update, even a different fighter can briefly
+                # have a virtual ID. The ownership test must see the physical IDs.
+                if self._retry_retire(job):
+                    return None
                 job['skipped'].append(owned); self.retirement_notes.append(str(error))
                 self.note(f'Gauntlet slot {P}: an old bundle stays loaded for now ({error})'); continue
             # Another AI may still look at the old body: its stale context is refreshed by the guest only while it

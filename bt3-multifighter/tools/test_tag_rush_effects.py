@@ -44,7 +44,12 @@ class EffectsCpu(SceneCpu):
 
 
 def machine(prepared=True):
-    c=EffectsCpu({'segments':[dict(address=p,data_hex=b.hex()) for p,b in fx.pieces(BEAM)]})
+    import tag_plan_engine as engine
+    # the plan player's beam-aim hook the geometry calls and its muzzle-bone answer for the spawn / fire rebinding
+    # (both return at once without a plan)
+    hook=[(engine.BEAMGEO,engine.beam_geometry_code()),(engine.MUZZLEBONE,engine.muzzlebone_code()),
+          (engine.ROLE_MDL,engine.role_mdl_code()),(engine.ROLE_ID,engine.role_id_code())]
+    c=EffectsCpu({'segments':[dict(address=p,data_hex=b.hex()) for p,b in list(fx.pieces(BEAM))+hook]})
     control(c,active=1,initiator=0,victim=1,count=4,members=7)
     c.w(tag.CONTROL+tag.C['partner'],2);c.w(tag.CONTROL+tag.C['ready'],1)
     c.w(c.r[28]+fx.NATIVE_POOL_OFFSET,POOL);c.w(POOL+12,NODE);c.w(NODE+32,POOL)
@@ -267,8 +272,10 @@ class TagEffectsTests(unittest.TestCase):
             c.callbacks[sbc.SELECT]=select;c.callbacks[colors.APPLY]=color
             # The native Special Beam Cannon object is refused here: this checks the
             # private recipe selection that remains its fallback.
-            c.callbacks[sbc.NATIVE_SPAWN]=lambda m:m.r.__setitem__(2,0)
-            for character in (22,23,0):
+            native_calls=[]
+            def native_refuse(m):native_calls.append(m.u(m.r[4]+fx.R['source_character']));m.r[2]=0
+            c.callbacks[sbc.NATIVE_SPAWN]=native_refuse
+            for character in (22,23,0,10,38,39):
                 c.w(c.models[0]+12,character);c.r[4:6]=[0,60]
                 run(c,fx.CHARGE_SPAWN if charging else fx.SPAWN)
                 self.assertEqual(c.r[2],1)
@@ -277,7 +284,8 @@ class TagEffectsTests(unittest.TestCase):
                 else:self.assertEqual(calls[-1],('color',fx.ROWS))
                 # Finish actual ownership before the next source uses this row.
                 run(c,fx.STOP);body=c.u(fx.ROWS+fx.R['body']);c.w(body+1408,0);run(c,fx.STOP)
-            self.assertEqual([x[2]for x in calls if x[0]=='select'],[22,23,0])
+            self.assertEqual(native_calls,[22,23,0,10,38,39])
+            self.assertEqual([x[2]for x in calls if x[0]=='select'],[22,23,0,10,38,39])
 
     def test_sbc_selection_failure_or_unknown_flavor_precedes_emitter_creation(self):
         import sys

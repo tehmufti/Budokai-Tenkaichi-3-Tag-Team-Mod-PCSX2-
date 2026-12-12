@@ -30,7 +30,11 @@ def human(a,side,slot,yes):
     a.li(8,tour.DRAFT);a.lw(9,8);a.li(10,tour.DRAFT_MAGIC);a.branch(5,9,10,'regular_owners')
     a.r(0,10,0,slot,1);a.r(0x21,10,10,side);a.r(0x21,8,8,10);a.i(36,9,8,4)
     a.addiu(10,0,255);a.branch(5,9,10,yes);a.jump('cpu');a.label('regular_owners')
+    import native_mode_menu
     a.li(8,guard.CONTROL);a.lw(9,8,guard.CHOICE)
+    a.lw(10,8,native_mode_menu.RUMBLE_CAP_VALID);a.branch(4,10,0,'not_rumble_cpu')
+    a.branch(4,9,10,yes)
+    a.label('not_rumble_cpu')
     a.r(0,10,0,slot,1);a.r(0x21,10,10,side)
     a.lw(11,8,assignment.VALID);a.addiu(12,0,1);a.branch(5,11,12,'legacy')
     for choice in assignment.TEAM_CHOICES:

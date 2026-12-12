@@ -75,6 +75,7 @@ class ChoreographyTests(unittest.TestCase):
         native_marks=[(0,0,0,0,choreography.ZERO,choreography.ZERO,choreography.ZERO)]*4
         for name in choreography.VARIANTS:
             if name in ('blue_galick_kamehameha','super_galick_pair'):continue  # Independent full cinematic, covered by its bank tests.
+            if name in choreography.PLAN_ONLY:continue  # Exists only as a plan: no old phases.
             timeline=assets.timeline(name)
             if name!='early_goku_piccolo':
                 self.assertEqual([p.source_frames for p in timeline[:4]],[68,99,149,119])
@@ -555,3 +556,18 @@ class ChoreographyTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+# These tests are about the scenes the game plays without plans (the old phases, the native special pair, the
+# installer's records of them): the module selects that build itself and restores the environment afterwards, so a
+# plain run of the suite (plans active) checks the same thing.
+import os as _plans_os
+from unittest import mock as _plans_mock
+_PLANS_OFF = _plans_mock.patch.dict(_plans_os.environ, {'TAGTEAM_TAG_PLANS': 'none'})
+
+
+def setUpModule():
+    _PLANS_OFF.start()
+
+
+def tearDownModule():
+    _PLANS_OFF.stop()

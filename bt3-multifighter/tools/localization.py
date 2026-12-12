@@ -247,6 +247,7 @@ ES = {
     'PCSX2 16:9 widescreen patch (restart; automatic for BT4)': 'Parche panorámico 16:9 de PCSX2 (reiniciar; automático en BT4)',
     'Fast disc loading (restart)': 'Carga rápida del disco (reiniciar)',
     'Emulated PS2 CPU speed (restart)': 'Velocidad de la CPU emulada (reiniciar)',
+    'Check for updates (restart)': 'Buscar actualizaciones (reiniciar)',
     'Experimental 2x maps (restart)': 'Mapas 2× experimentales (reiniciar)',
     'Keep preparation RAM dumps (uses a lot of disk space)': 'Conservar volcados RAM de preparación (ocupa mucho espacio)',
     'Save a large diagnostic snapshot if a match freezes': 'Guardar un volcado de diagnóstico si se bloquea el combate',
@@ -258,6 +259,7 @@ ES = {
     '{adapter} mod settings': 'Ajustes del mod {adapter}', 'Mod settings': 'Ajustes del mod',
     'Choose a category. Saved changes apply to the next match unless its page says otherwise. This window shows a newly saved language when you reopen it.': 'Elige una categoría. Los cambios guardados se aplican al próximo combate salvo que su página indique otra cosa. Esta ventana muestra el nuevo idioma guardado al volver a abrirla.',
     'Restore defaults': 'Restaurar valores predeterminados', 'Save': 'Guardar', 'Cancel': 'Cancelar',
+    'Guide': 'Guía', 'How to play online': 'Cómo jugar en línea',
     'Defaults restored. Save to keep them.': 'Valores predeterminados restaurados. Guarda para conservarlos.',
     'Replace them with the default settings? A copy of the old file is kept as {name}.': '¿Sustituirlos por los ajustes predeterminados? Se guarda una copia del archivo anterior como {name}.',
     'Run Build expanded maps.cmd first.': 'Ejecuta primero Build expanded maps.cmd.',
@@ -627,8 +629,8 @@ ES.update({
         'Cámara del choque: pasa al forcejeo o deja cada vista en su jugador. Los forcejeos largos duran x2 o x4; una ventaja fijada gana al instante. La CPU empuja según su fuerza. Con golpes, los rivales golpean a ambos (sin agarres) y la salud perdida resta empuje. Cerca de un aliado que forcejea, pulsa R3 (1 reserva): llegas a su lado y te unes, con más empuje y daño final. Hasta cuatro por bando (x3 como máximo). Se aplica al próximo combate y a su revancha.',
     'Modded Training takes one to four players; share a team to practice together. The CPU stands still or fights back. Health refills after the delay, and ki and blast stocks refill. With health refill off, defeats can end the session. Native Training stays in the original menu. Applies from the next session; a Fight Again rematch keeps the settings of its session.':
         'El entrenamiento mod admite de uno a cuatro jugadores; compartir equipo permite practicar juntos. La CPU se queda quieta o combate. La salud se recupera tras el retraso; el ki y las reservas también. Sin recuperación de salud, las derrotas pueden terminar la sesión. El entrenamiento original sigue en su menú. Se aplica desde la próxima sesión; la revancha conserva sus ajustes.',
-    'Applied when Play starts, so restart Play after saving. Widescreen enables the PCSX2 16:9 patch. Fast disc loading shortens loading screens. A faster emulated CPU smooths split screen; PCSX2 setting leaves the rate alone. 2x maps need Build expanded maps.cmd first (seven animated stages stay native); without that build, Play starts the original ISO.':
-        'Se aplican al iniciar Play: reinícialo después de guardar. El parche panorámico activa el 16:9 de PCSX2. La carga rápida acorta las pantallas de carga. Una CPU emulada más rápida suaviza la pantalla dividida; Ajuste de PCSX2 no la cambia. Los mapas 2× requieren Build expanded maps.cmd (siete escenarios animados no cambian); sin esa copia, Play inicia la ISO original.',
+    'Applied when Play starts, so restart Play after saving. Widescreen enables the PCSX2 16:9 patch. Fast disc loading shortens loading screens. A faster emulated CPU smooths split screen; PCSX2 setting leaves the rate alone. 2x maps need Build expanded maps.cmd first (seven animated stages stay native); without that build, Play starts the original ISO. The update check asks the public GitHub releases page of the mod once when Play starts (3 s at most) and sends nothing about you.':
+        'Se aplican al iniciar Play: reinícialo después de guardar. El parche panorámico activa el 16:9 de PCSX2. La carga rápida acorta las pantallas de carga. Una CPU emulada más rápida suaviza la pantalla dividida; Ajuste de PCSX2 no la cambia. Los mapas 2× requieren Build expanded maps.cmd (siete escenarios animados no cambian); sin esa copia, Play inicia la ISO original. La comprobación de actualizaciones consulta una vez la página pública de versiones del mod en GitHub al iniciar Play (3 s como máximo) y no envía nada sobre ti.',
     'For troubleshooting; these files can be large. Preparation dumps keep intermediate RAM images, freeze snapshots save memory when a match stops responding, and battle history records match events. Applies from the next match; a Fight Again rematch keeps the settings of its match.':
         'Para diagnosticar problemas; estos archivos pueden ocupar mucho. Los volcados de preparación guardan imágenes intermedias de la RAM, las capturas de bloqueo guardan la memoria si un combate se congela y el historial registra los sucesos del combate. Se aplica desde el próximo combate; la revancha (Fight Again) conserva sus ajustes.',
 })
@@ -2022,3 +2024,237 @@ PATTERNS += ((r'TEAM (\d+) WINS', r'GANA EL EQUIPO \1'), (r'TEAM (\d+)', r'EQUIP
 PATTERNS += ((r'First fighters ready after ([\d.]+) s \(memory read (\d+) times\)\.',
               r'Primeros luchadores listos tras \1 s (memoria leída \2 veces).'),
              (r'First fighters not ready after ([\d.]+) s: (.*)', r'Los primeros luchadores no están listos tras \1 s: \2'))
+
+# HUD and control options (hud_message_place, loading_style, stage_darkening, player_extras, teammate_revive prompt).
+ES.update({
+    'Mod messages': 'Mensajes del mod',
+    'Loading screen': 'Pantalla de carga',
+    'Darken the scene during special attacks (everyone)': 'Oscurecer el escenario en ataques especiales (todos)',
+    'Keep my target until it is defeated': 'Mantener mi objetivo hasta derrotarlo',
+    'Button to taunt': 'Botón de provocación',
+    'REVIVING TEAMMATE (1 BLAST STOCK)': 'REANIMANDO ALIADO (1 RESERVA)',
+    'NEED 1 BLAST STOCK TO REVIVE': 'NECESITAS 1 RESERVA PARA REANIMAR',
+})
+PATTERNS = (
+    (r'REVIVING TEAMMATE \((\d+) BLAST STOCKS\)', r'REANIMANDO ALIADO (\1 RESERVAS)'),
+    (r'NEED (\d+) BLAST STOCKS TO REVIVE', r'NECESITAS \1 RESERVAS PARA REANIMAR'),
+) + PATTERNS
+VALUES_EN.update({'usual': 'Usual places', 'under_health_bar': 'Under your health bar',
+                  'animated': 'Animated (Ki Storm)', 'plain': 'Plain picture',
+                  'select': 'Select', 'select_up': 'Select + Up', 'select_down': 'Select + Down'})
+VALUES.update({'usual': 'Lugar habitual', 'under_health_bar': 'Bajo tu barra de vida',
+               'animated': 'Animada (Tormenta de ki)', 'plain': 'Imagen fija',
+               'select': 'Select', 'select_up': 'Select + Arriba', 'select_down': 'Select + Abajo'})
+
+
+# battle_rules / cpu_revive (F4, F9): Battle rules and Revival rows, their help notes and the Tower floors.
+VALUES_EN.update({'very_easy': 'Very easy', 'easy': 'Easy', 'normal': 'Normal', 'hard': 'Hard', 'very_hard': 'Very hard'})
+VALUES.update({'very_easy': 'Muy fácil', 'easy': 'Fácil', 'normal': 'Normal', 'hard': 'Difícil', 'very_hard': 'Muy difícil'})
+ES.update({
+    'Friendly fire: teammates can hurt each other': 'Fuego amigo: los aliados se pueden herir',
+    'CPU level: your team': 'Nivel de la CPU: tu equipo',
+    'CPU level: opposing team': 'Nivel de la CPU: equipo rival',
+    'Health: player 1 (x)': 'Salud: jugador 1 (x)',
+    'Health: player 2 (x)': 'Salud: jugador 2 (x)',
+    'Health: player 3 (x)': 'Salud: jugador 3 (x)',
+    'Health: player 4 (x)': 'Salud: jugador 4 (x)',
+    'Health: CPUs on your team (x)': 'Salud: CPU de tu equipo (x)',
+    'Health: opposing CPUs (x)': 'Salud: CPU rivales (x)',
+    'CPU fighters revive teammates': 'Las CPU reaniman a sus aliados',
+    'Tournament ring-outs use the stage ground-contact rules; ringed-out fighters cannot be revived. Friendly fire lets teammates hurt each other with hits and blasts. CPU levels apply to CPUs without a level chosen on the selection screen; "your team" is a team with a player (CPU only: Team 1). Health multiplies starting health per player (also L1/R1 in Player Setup) and per CPU team. Scenarios and gauntlets keep their own. Applies from the next match; Fight Again keeps the settings of its match.':
+        'Las salidas del ring del torneo usan las reglas de contacto con el suelo del escenario; quien sale del ring no puede ser reanimado. El fuego amigo permite que los aliados se hieran con golpes y ráfagas. Los niveles de la CPU se aplican a las CPU sin nivel elegido en la selección; "tu equipo" es un equipo con un jugador (solo CPU: el equipo 1). La salud multiplica la salud inicial de cada jugador (también L1/R1 en Configurar jugadores) y de cada equipo CPU. Escenarios y desafíos mantienen la suya. Se aplica desde el próximo combate; la revancha conserva los ajustes de su combate.',
+    'Stay inside the circle of a fallen teammate for the set time. Moving, taunting and blocking keep progress, including damage taken through a block. Unguarded hits, guard breaks or leaving interrupt. Revival costs blast stocks, not ki, and restores the set health. Get-up protection, corpse safety and ring appearance are adjustable. CPU teammates can revive too, by the same rules, when no enemy is near the fallen ally: on their own (off, sometimes, often) or when a player asks with the set buttons. No revival in free-for-all. Applies from the next match; a Fight Again rematch keeps its settings.':
+        'Permanece dentro del círculo de un aliado caído durante el tiempo indicado. Puedes moverte, provocar y bloquear sin perder el progreso, incluso si recibes daño a través del bloqueo. Un golpe sin bloquear, la rotura de la guardia o salir del círculo interrumpe la reanimación. Cuesta reservas de ráfaga, no ki, y recupera la salud configurada. Puedes ajustar la protección al levantarse, la seguridad de los caídos y el aspecto del anillo. Las CPU aliadas también reaniman, con las mismas reglas, si no hay enemigos cerca del caído: por su cuenta (nunca, a veces, a menudo) o cuando un jugador lo pide con los botones elegidos. No hay reanimación en todos contra todos. Se aplica desde el próximo combate; la revancha conserva sus ajustes.',
+    'HP x{value}': 'SALUD x{value}',
+    'L1/R1 health': 'L1/R1 salud',
+    'FLOOR {n} / {count}': 'PISO {n} / {count}',
+    'REACHED FLOOR {n} / {count}': 'LLEGASTE AL PISO {n} / {count}',
+    'TOWER CLEARED': 'TORRE SUPERADA',
+    'NEXT FLOOR': 'SIGUIENTE PISO',
+    'Tower': 'Torre',
+    '{count} floors - Boss': '{count} pisos - Jefe',
+})
+
+# cpu_revive_brain (F12): CPU initiative and the two revival orders.
+VALUES_EN.update({'sometimes': 'Sometimes', 'often': 'Often'})
+VALUES.update({'sometimes': 'A veces', 'often': 'A menudo'})
+ES.update({
+    'CPUs go to revive on their own': 'Las CPU van a reanimar por su cuenta',
+    'Ask a CPU teammate to revive you (button)': 'Pedir a una CPU aliada que te reanime (botón)',
+    'Send a CPU teammate to a fallen ally (button)': 'Enviar una CPU aliada a un aliado caído (botón)',
+    'PRESS {button}: ASK ': 'PULSA {button}: PIDE A ',
+    ' TO REVIVE YOU': ' QUE TE REANIME',
+    'PRESS {button}: SEND A TEAMMATE': 'PULSA {button}: ENVIA UN ALIADO',
+    ' IS COMING': ' VA EN CAMINO',
+    ' CANNOT RIGHT NOW': ' NO PUEDE AHORA',
+})
+
+
+# Royal Rumble (rumble_mode panel and watcher lines, rumble_runtime in-match texts, the Modded Modes row and its
+# description, its three Mod Settings). Keys the earlier blocks already translate are not repeated.
+ES.update({
+    'Royal Rumble': 'Batalla real',
+    'ROYAL RUMBLE': 'BATALLA REAL',
+    'Fighters keep entering one match.\nKO or ring them out: the last one\nstanding wins.':
+        'Los luchadores entran sin parar.\nNoquéalos o sácalos del ring:\ngana el último en pie.',
+    'Entrants keep arriving. The last one standing wins.': 'Los luchadores no dejan de llegar. Gana el último en pie.',
+    'Rules': 'Reglas',
+    'Player teams': 'Equipos de jugadores',
+    'Participants': 'Participantes',
+    'Entrants': 'Participantes',
+    'Start field': 'En pie al empezar',
+    'Entry timer': 'Tiempo entre entradas',
+    'Minimum field': 'Mínimo en pie',
+    'Elimination': 'Eliminación',
+    'CPU level': 'Nivel de la CPU',
+    'Two teams': 'Dos equipos',
+    'KO': 'KO',
+    'KO or ring-out': 'KO o fuera del ring',
+    'Ring-outs only': 'Solo fuera del ring',
+    '{n} s': '{n} s',
+    'Pick in Select': 'Elegir en selección',
+    'Random': 'Aleatorio',
+    'Default ({n} pick / Random)': 'Por defecto ({n} elegido / Aleatorio)',
+    '{fixed} set / {rand} Random': '{fixed} fijos / {rand} al azar',
+    'Costume {n}': 'Traje {n}',
+    'PARTICIPANTS ({index}/{total})': 'PARTICIPANTES ({index}/{total})',
+    'PARTICIPANT #{slot:02d}': 'PARTICIPANTE #{slot:02d}',
+    'Up/Down select · L1/R1 page · Cross pick · Square reset · Triangle back':
+        'Arriba/Abajo elegir · L1/R1 pág · Cruz elegir · Cuadrado reiniciar · Triángulo volver',
+    'Up/Down select · L1/R1 page · Circle pick · Square reset · Cross back':
+        'Arriba/Abajo elegir · L1/R1 pág · Círculo elegir · Cuadrado reiniciar · Cruz volver',
+    'Up/Down fighter · L1/R1 page · Left/Right costume · Cross set · Triangle cancel':
+        'Arriba/Abajo luchador · L1/R1 pág · Izq/Der traje · Cruz fijar · Triángulo cancelar',
+    'Up/Down fighter · L1/R1 page · Left/Right costume · Circle set · Cross cancel':
+        'Arriba/Abajo luchador · L1/R1 pág · Izq/Der traje · Círculo fijar · Cruz cancelar',
+    'Every fighter for themselves. Pick human or roster fighters, the rest are drawn at random.':
+        'Cada luchador por su cuenta. Elige jugadores o participantes; el resto sale al azar.',
+    'Two teams; entrants alternate between them. Players pick their team split.':
+        'Dos equipos; los participantes entran por turnos. Los jugadores eligen su equipo.',
+    'Ring-outs only: a KO stuns. Without a ring, the third KO counts.':
+        'Solo fuera del ring: un KO aturde. Sin ring, el tercer KO elimina.',
+    'Free-for-all allows CPU only or up to 4 players.': 'Todos contra todos: solo CPU o hasta 4 jugadores.',
+    'Royal Rumble: {variant}, {entrants} entrants, {humans} player(s), {start} at the start, one every {entry} s.':
+        'Batalla real: {variant}, {entrants} participantes, {humans} jugador(es), {start} al empezar, uno cada {entry} s.',
+    'Royal Rumble armed: {names} start; {left} more to come.':
+        'Batalla real preparada: empiezan {names}; faltan {left} por entrar.',
+    'Royal Rumble: {name} enters ({n} / {count}).': 'Batalla real: entra {name} ({n} / {count}).',
+    'Royal Rumble: {name} is out ({how}), place {place}.': 'Batalla real: {name} queda eliminado ({how}), puesto {place}.',
+    'Royal Rumble: {name} ready in slot {slot} ({seconds:.1f} s, the match kept running).':
+        'Batalla real: {name} listo en el puesto {slot} ({seconds:.1f} s, el combate siguió).',
+    'Royal Rumble: {name} could not be loaded ({reason}); the rumble goes on without them.':
+        'Batalla real: no se pudo cargar a {name} ({reason}); la batalla sigue sin él.',
+    'Royal Rumble won by {name} ({elims} elimination(s)).': 'Batalla real ganada por {name} ({elims} eliminación(es)).',
+    'Royal Rumble result: {place}. {name} - {elims} elimination(s){by}':
+        'Resultado de la batalla real: {place}. {name} - {elims} eliminación(es){by}',
+    'Royal Rumble: Fight Again - the rumble starts again.': 'Batalla real: otra vez - la batalla vuelve a empezar.',
+    'Royal Rumble: setup left ({why}).': 'Batalla real: configuración abandonada ({why}).',
+    'Royal Rumble: this arena has no known ring; a third KO eliminates.':
+        'Batalla real: este escenario no tiene un ring conocido; el tercer KO elimina.',
+    'NEXT ENTRANT ': 'SIGUIENTE EN ',
+    ' LEFT': ' POR ENTRAR',
+    'FIELD ': 'EN PIE ',
+    ' ENTERS!': ' ENTRA!',
+    ' IS OUT!': ' ELIMINADO!',
+    'WINNER: ': 'GANADOR: ',
+    'FINISH ORDER - ELIMINATIONS': 'CLASIFICACION - ELIMINACIONES',
+    ' RING OUT!': ' FUERA DEL RING!',
+    'LOADING': 'CARGANDO',
+    'Royal Rumble: seconds between entrants': 'Batalla real: segundos entre participantes',
+    'Royal Rumble: minimum fighters on the field': 'Batalla real: mínimo de luchadores en pie',
+    'Royal Rumble: elimination': 'Batalla real: eliminación',
+})
+# Royal Rumble participants board and portrait picker (rumble_picker.py)
+ES.update({
+    'PARTICIPANTS': 'PARTICIPANTES',
+    'ENTRANT #{slot:02d}': 'PARTICIPANTE #{slot:02d}',
+    '{n} ENTRANTS': '{n} PARTICIPANTES',
+    'TEAM {n}': 'EQUIPO {n}',
+    'Team {n}': 'Equipo {n}',
+    'PICKS': 'ELIGE',
+    '{n} pick in Select': '{n} eligen en selección',
+    'Now: {name}': 'Ahora: {name}',
+    'Already entrant #{slot:02d} - choose another fighter.': 'Ya es el participante #{slot:02d}: elige otro luchador.',
+    'Player {n} picks this fighter on the Team Select.': 'El jugador {n} elige a este luchador en la selección de equipo.',
+    'A fighter is drawn at random when the rumble starts.': 'Un luchador sale al azar cuando empieza la batalla.',
+    'Enters the rumble as entrant #{slot:02d}.': 'Entra en la batalla como participante #{slot:02d}.',
+    'This fighter has no costume {n} on the disc: L1/R1 to change it.':
+        'Este luchador no tiene el traje {n} en el disco: L1/R1 para cambiarlo.',
+    'D-pad move · Cross choose · L1/R1 costume · Square reset all · Triangle back':
+        'Cruceta mover · Cruz elegir · L1/R1 traje · Cuadrado reiniciar todo · Triángulo volver',
+    'D-pad move · Circle choose · L1/R1 costume · Square reset all · Cross back':
+        'Cruceta mover · Círculo elegir · L1/R1 traje · Cuadrado reiniciar todo · Cruz volver',
+    'D-pad move · L2/R2 page · L1/R1 costume · Cross set · Triangle cancel':
+        'Cruceta mover · L2/R2 pág · L1/R1 traje · Cruz fijar · Triángulo cancelar',
+    'D-pad move · L2/R2 page · L1/R1 costume · Circle set · Cross cancel':
+        'Cruceta mover · L2/R2 pág · L1/R1 traje · Círculo fijar · Cruz cancelar',
+})
+VALUES_EN.update({'ko': 'KO', 'ko_ringout': 'KO or ring-out', 'ringout': 'Ring-outs only'})
+VALUES.update({'ko': 'KO', 'ko_ringout': 'KO o fuera del ring', 'ringout': 'Solo fuera del ring'})
+
+
+# Tag attack damage (Stage 3 part 3)
+ES.update({
+    'Tag attack damage': 'Daño de los ataques en equipo',
+    'Damage on tough and weak enemies': 'Daño a enemigos duros y débiles',
+    'General amount': 'Cantidad general',
+    'Double Finish (0 = general amount)': 'Doble final (0 = cantidad general)',
+    'Launch and Blast (0 = general amount)': 'Lanzar y disparar (0 = cantidad general)',
+    'Double Trouble (0 = general amount)': 'Doble problema (0 = cantidad general)',
+    'Special Beam Cannon (0 = general amount)': 'Makankosappo (0 = cantidad general)',
+    'Father-Son Kamehameha (0 = general amount)': 'Kamehameha padre e hijo (0 = cantidad general)',
+    'Gohan + Krillin (0 = general amount)': 'Gohan + Krilin (0 = cantidad general)',
+    '10x Kamehameha + Final Shine (0 = general amount)': '10x Kamehameha + Final Shine (0 = cantidad general)',
+    'Final Kamehameha (0 = general amount)': 'Kamehameha final (0 = cantidad general)',
+    'Father-son Galick Gun (0 = general amount)': 'Galick Gun padre e hijo (0 = cantidad general)',
+    'Accel Dance (0 = general amount)': 'Accel Dance (0 = cantidad general)',
+    'Goten + Kid Trunks (0 = general amount)': 'Goten + Trunks niño (0 = cantidad general)',
+    'Team Spirit Bomb (0 = general amount)': 'Genkidama en equipo (0 = cantidad general)',
+    'Purple Comet (0 = general amount)': 'Cometa púrpura (0 = cantidad general)',
+    'Cooperation Between Rivals (0 = general amount)': 'Cooperación entre rivales (0 = cantidad general)',
+    'Blue Galick-Kamehameha (0 = general amount)': 'Galick-Kamehameha azul (0 = cantidad general)',
+    'Crimson Relay (0 = general amount)': 'Relevo carmesí (0 = cantidad general)',
+    'Every enemy takes the set amount of a tag attack (the same for everyone), or the game\'s own toughness changes it (scaled: tough fighters take less, weak ones more). Each attack can have its own amount; 0 uses the general amount of the Tag-team rush page. Both dash orders of an attack and CPU calls use the same amount. Applies next match; Fight Again keeps its settings. Unavailable online.':
+        'Cada enemigo recibe la cantidad fijada de un ataque en equipo (igual para todos), o la resistencia propia del juego la cambia (según la resistencia: los duros reciben menos y los débiles más). Cada ataque puede tener su propia cantidad; 0 usa la cantidad general de la página Rush en equipo. Los dos órdenes de carrera de un ataque y las llamadas de la CPU usan la misma cantidad. Se aplica al próximo combate y a su revancha. No disponible en línea.',
+})
+VALUES_EN.update({'same': 'Same for everyone', 'toughness': 'By enemy toughness'})
+VALUES.update({'same': 'Igual para todos', 'toughness': 'Según su resistencia'})
+
+# Tag attack options (tag_options.py): settings, values and the match text the options draw (guest text).
+ES.update({
+    'Tag attack cost': 'Coste del ataque en equipo',
+    'CPU Tag Attacks': 'Ataques en equipo de la CPU',
+    'Offline team matches on BT3 (USA, Europe and Japan) and BT4. Each fighter has a meter. With both full, press Charge Ki + Triangle + Left (stick or D-pad) to invite or accept while targeting the same enemy; release Triangle and Left before repeating. A CPU ally accepts automatically and CPUs call by themselves; CPU Tag Attacks can limit CPUs to answering players, or keep them out. On a miss, only the fighter who started the rush loses meter. Keep meter after a missed rush preserves both meters. The three participants follow the attack camera; Shared camera and pause includes everyone. For Goku (Early) and Piccolo (Early), sacrifice multiplies damage to the enemy and also hurts Goku. The multiplier applies to both; off keeps normal damage without hurting Goku. Giants, unsupported forms and split-control fusions cannot join. Applies next match; Fight Again keeps its settings. Unavailable online.':
+        'Combates por equipos sin conexión en BT3 (EE. UU., Europa y Japón) y BT4. Cada luchador tiene un medidor. Con ambos llenos, pulsa Cargar ki + Triángulo + Izquierda (stick o cruceta) para invitar o aceptar al fijar al mismo rival; suelta Triángulo e Izquierda antes de repetir. Un aliado CPU acepta automáticamente y las CPU también llaman; Ataques en equipo de la CPU puede limitarlas a responder a jugadores o dejarlas fuera. Al fallar, solo se gasta el medidor de quien inicia el ataque. Conservar medidor si el Rush falla conserva ambos medidores. Los tres participantes siguen la cámara del ataque; Cámara compartida y pausa incluye a todos. Con Goku (Inicio) y Piccolo (Inicio), el sacrificio multiplica el daño al rival y también daña a Goku. El multiplicador afecta a ambos; desactivado, mantiene el daño normal sin herir a Goku. No pueden participar gigantes, formas no compatibles ni fusiones con control dividido. Se aplica al siguiente combate; la revancha conserva sus ajustes. No disponible en línea.',
+    'Second tag attack (Right)': 'Segundo ataque en equipo (derecha)',
+    'Team chase': 'Persecución en equipo',
+    'Team chase: chases before the finisher': 'Persecución en equipo: golpes antes del remate',
+    'Team chase: tag meter': 'Persecución en equipo: medidor',
+    'Team chase: larger center prompt': 'Persecución en equipo: aviso central grande',
+    'CROSS: CHASE': 'CRUZ: PERSEGUIR', 'TRIANGLE: TEAM FINISH': 'TRIANGULO: REMATE EN EQUIPO',
+    'LEFT: ': 'IZQUIERDA: ', 'RIGHT: ': 'DERECHA: ', 'CALLING ': 'LLAMANDO A ', ' CALLS: ': ' PIDE: ',
+    'CHARGE KI + TRIANGLE + LEFT/RIGHT: JOIN': 'CARGA KI + TRIANGULO + IZQ/DER: UNIRSE',
+    ' CALLS:': ' PIDE:', 'L2 + TRIANGLE + LEFT/RIGHT: JOIN': 'L2 + TRIANGULO + IZQ/DER: UNIRSE',
+    'DOUBLE FINISH': 'DOBLE FINAL', 'DOUBLE TROUBLE': 'DOBLE PROBLEMA', 'LAUNCH AND BLAST': 'LANZAR Y DISPARAR',
+    'SPECIAL BEAM CANNON': 'MAKANKOSAPPO', 'FATHER-SON KAMEHAMEHA': 'KAMEHAMEHA PADRE E HIJO',
+    'NAMEK TEAM-UP': 'EQUIPO DE NAMEK', 'FINAL SHINE KAMEHAMEHA': 'KAMEHAMEHA DESTELLO FINAL',
+    'FINAL KAMEHAMEHA': 'KAMEHAMEHA FINAL', 'FATHER-SON GALICK GUN': 'GALICK GUN PADRE E HIJO',
+    'ACCEL DANCE': 'ACCEL DANCE', 'MIRROR DUO': 'DUO ESPEJO', 'PURPLE COMET': 'COMETA PURPURA',
+    'TEAM SPIRIT BOMB': 'GENKIDAMA EN EQUIPO', 'COOPERATION BETWEEN RIVALS': 'COOPERACION ENTRE RIVALES',
+    'BLUE GALICK-KAMEHAMEHA': 'GALICK-KAMEHAMEHA AZUL', 'CRIMSON RELAY': 'RELEVO CARMESI',
+    'TARGET BUSY': 'OBJETIVO OCUPADO', 'YOU ARE BEING HIT': 'TE ESTAN GOLPEANDO',
+    'PARTNER NOT READY': 'COMPAÑERO NO LISTO',
+})
+VALUES_EN.update({'chase_gain': 'Each chase fills it (8 %)', 'chase_no_change': 'No change',
+                  'chase_cost': 'A chase costs 25 %'})
+VALUES.update({'chase_gain': 'Cada golpe lo llena (8 %)', 'chase_no_change': 'Sin cambios',
+               'chase_cost': 'Una persecución cuesta el 25 %'})
+VALUES_EN.update({'cpu_tag_on': 'On', 'cpu_tag_answer': 'Answer players only', 'cpu_tag_off': 'Off'})
+VALUES.update({'cpu_tag_on': 'Activado', 'cpu_tag_answer': 'Solo responder a jugadores', 'cpu_tag_off': 'Desactivado'})
+VALUES_EN.update({'meter_only': 'Meter only', 'plus_one_stock': '+ 1 blast stock each',
+                  'plus_two_stocks': '+ 2 blast stocks each', 'plus_two_ki': '+ 2 ki bars each'})
+VALUES.update({'meter_only': 'Solo el medidor', 'plus_one_stock': '+ 1 reserva cada uno',
+               'plus_two_stocks': '+ 2 reservas cada uno', 'plus_two_ki': '+ 2 barras de ki cada uno'})
+PATTERNS += ((r'NEED 1 KI BAR', r'NECESITAS 1 BARRA DE KI'), (r'NEED (\d+) KI BARS', r'NECESITAS \1 BARRAS DE KI'),
+             (r' NEEDS 1 BLAST STOCK', r' NECESITA 1 RESERVA'), (r' NEEDS (\d+) BLAST STOCKS', r' NECESITA \1 RESERVAS'),
+             (r' NEEDS 1 KI BAR', r' NECESITA 1 BARRA DE KI'), (r' NEEDS (\d+) KI BARS', r' NECESITA \1 BARRAS DE KI'))

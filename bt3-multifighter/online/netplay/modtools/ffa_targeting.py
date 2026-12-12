@@ -236,13 +236,17 @@ def accumulate_code(battle_mode='ffa'):
     a.label('done');restore(a);a.jr();return a.finish()
 
 
-def apply_code(battle_mode='ffa'):
+def apply_code(battle_mode='ffa', helpers=False):
+    """helpers: a CPU that cpu_revive sent to a fallen teammate keeps that target (setting cpu_revive_teammates)."""
     check_mode(battle_mode)
     a=Assembler(APPLY);save(a);a.call(GATE);a.branch(4,2,0,'done')
     a.li(8,CONTROL);a.lw(17,8,16);a.addiu(17,17,1);a.sw(17,8,16)
     a.move(16,0)
     a.label('actor');a.move(4,16);a.call(ALIVE);a.branch(4,2,0,'next');a.move(18,2)
     a.lw(8,18,0x1278);a.addiu(9,0,1);a.branch(5,8,9,'next')
+    if helpers:
+        import cpu_revive
+        cpu_revive.emit_assigned(a,8,16,temp=9);a.branch(5,8,0,'next')
     a.move(4,18);a.move(5,16);a.call(SAFE);a.branch(4,2,0,'next')
     row(a,19,16);a.li(8,core.TABLE);a.r(0,9,0,16,2);a.r(0x2D,8,8,9);a.lw(20,8)
     a.lw(8,19);a.branch(4,8,0,'opening')
@@ -295,10 +299,10 @@ def apply_code(battle_mode='ffa'):
     a.label('done');restore(a);a.jr();return a.finish()
 
 
-def program(battle_mode='ffa'):
+def program(battle_mode='ffa', helpers=False):
     check_mode(battle_mode)
     pieces=[(GATE,gate_code(battle_mode)),(ALIVE,alive_code()),(SAFE,safe_code()),(RANDOM,random_code()),
-            (SCORE,score_code()),(ACCUMULATE,accumulate_code(battle_mode)),(APPLY,apply_code(battle_mode))]
+            (SCORE,score_code()),(ACCUMULATE,accumulate_code(battle_mode)),(APPLY,apply_code(battle_mode,helpers))]
     for (p,d),(q,_) in zip(pieces,pieces[1:]+[(CONTROL,b'')]):
         if p+len(d)>q:raise ValueError('Dynamic targeting code reservation overlap')
     return pieces
@@ -322,13 +326,19 @@ def initial_data(manager,count,mask,actors,seed=None):
     return [(CONTROL,bytes(control)),(ROWS,bytes(rows)),(MATRIX,bytes(actors*stride))]
 
 
+def installed_helpers(ram,battle_mode='ffa'):
+    """True when APPLY is the variant that leaves cpu_revive's helpers alone."""
+    plain=apply_code(battle_mode)
+    return ram[APPLY:APPLY+len(plain)]!=plain and ram[APPLY:APPLY+len(apply_code(battle_mode,True))]==apply_code(battle_mode,True)
+
+
 def validate_memory(ram,manager,count,mask,battle_mode='ffa'):
     u=lambda p:struct.unpack_from('<I',ram,p)[0]
     if (u(CONTROL),u(CONTROL+4),u(CONTROL+8),u(CONTROL+12))!=(MAGIC,manager,count,mask):
         raise ValueError('Dynamic targeting capture changed')
     for i in range(count):
         if u(CONTROL+0x80+4*i)!=u(core.POINTERS+4*i):raise ValueError('Dynamic targeting actor changed')
-    for p,d in program(battle_mode):
+    for p,d in program(battle_mode,installed_helpers(ram,battle_mode)):
         if ram[p:p+len(d)]!=d:raise ValueError(f'Dynamic targeting code changed:{p:08X}')
 
 
@@ -342,13 +352,13 @@ def installed_mode(ram):
     if not any(ram[CODE:END]):return None
     u=lambda p:struct.unpack_from('<I',ram,p)[0]
     for name in MODE_NAMES:
-        if all(ram[p:p+len(d)]==d for p,d in program(name)):
+        if all(ram[p:p+len(d)]==d for p,d in program(name,installed_helpers(ram,name))):
             validate_memory(ram,u(core.ACTORS),u(core.MODE+4),u(part.PRESENT),name)
             return name
     raise ValueError('Unrecognized dynamic targeting policy')
 
 
-def build_memory(ram,battle_mode='teams',seed=None,source='<prepared>'):
+def build_memory(ram,battle_mode='teams',seed=None,source='<prepared>',helpers=False):
     """Install the dynamic NPC policy for a non-FFA prepared match.
 
     FFA installs its own copy inside battle_modes.build_memory, together with
@@ -377,7 +387,7 @@ def build_memory(ram,battle_mode='teams',seed=None,source='<prepared>'):
     if installed_mode(ram)==battle_mode:
         return dict(serial=SERIAL,crc=CRC,source=str(source),mode=battle_mode,blocks=[])
     if any(ram[CODE:END]):raise ValueError('Dynamic targeting reservation occupied')
-    pieces=list(program(battle_mode))
+    pieces=list(program(battle_mode,helpers))
     pieces += initial_data(manager,n,mask,[u(core.POINTERS+4*i) for i in range(n)],seed)
     for p,fun,target in ((retaliation.ACCUMULATE,retaliation.accumulate_code,ACCUMULATE),
                          (retaliation.APPLY,retaliation.apply_code,APPLY)):

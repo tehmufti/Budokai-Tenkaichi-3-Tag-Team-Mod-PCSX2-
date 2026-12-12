@@ -927,6 +927,17 @@ def write_settings(game,language,defaults_path=None):
     (game/'mod-settings.json').write_text(json.dumps(selected,indent=2)+'\n',encoding='utf-8')
 
 
+def write_iso_location(game,iso,sha256):
+    """game/iso-location.json (game_profile.LOCATION) for the installed disc: its absolute path and, on the same drive,
+    its path relative to game/, which game_profile.iso_path tries first. A portable setup (RetroBat and the like)
+    that is moved or copied with its ISO keeps finding it; the file is mutable and outside the receipt."""
+    record=dict(path=str(Path(iso).resolve()))
+    try:record['relative']=Path(os.path.relpath(Path(iso).resolve(),Path(game).resolve())).as_posix()
+    except ValueError:pass       # another drive: the absolute path only
+    record['sha256']=str(sha256).lower()
+    (Path(game)/'iso-location.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')
+
+
 def installed_files(root,game,runtime):
     """SHA-256 of immutable code/resources, including game/mod-settings-defaults.json. Settings, BIOS,
     cards, saves and future logs are deliberately excluded so ordinary play never reports corruption.
@@ -1484,6 +1495,7 @@ def install(args):
         # Publish scanner first; runtime paths resolve it next to game/.
         shutil.copytree(work/'iso_compatibility',root/'iso_compatibility')
         os.replace(game,root/'game');game=root/'game';runtime=game/'runtime28'
+        if profile['identity'].get('iso_sha256'):write_iso_location(game,args.iso,profile['identity']['iso_sha256'])
         online=install_online(root,work,adapter,args.pcsx2 if WINDOWS else None)
         if online is not None:install_runtime_graphics(online/'pcsx2',adapter,game/'tools')
         stage='[5/6] Checking dependencies, native hooks and configuration';update(stage,ready=False)
@@ -1578,9 +1590,32 @@ def same_game(old,new):
     return family is not None and family==game_family(new)
 
 
+CARD_SUFFIXES=('.ps2','.mcd','.mc2','.bin')
+CARD_MAGIC=b'Sony PS2 Memory Card Format '
+
+
+def memory_cards(folder):
+    """The PCSX2 memory cards in a memcards folder, in name order: file cards (.ps2, or .mcd/.mc2/.bin with the PS2
+    card header) and folder cards (a folder with PCSX2's _pcsx2_superblock, usually named like Mcd001.ps2). Other
+    files and folders are not cards and are left alone."""
+    folder=Path(folder);cards=[]
+    if not folder.is_dir():return cards
+    for entry in sorted(folder.iterdir(),key=lambda path:path.name.lower()):
+        try:
+            if entry.is_symlink():continue
+            if entry.is_dir():
+                if (entry/'_pcsx2_superblock').is_file():cards.append(entry)
+            elif entry.suffix.lower()=='.ps2':cards.append(entry)
+            elif entry.suffix.lower() in CARD_SUFFIXES:
+                with entry.open('rb') as stream:
+                    if stream.read(len(CARD_MAGIC))==CARD_MAGIC:cards.append(entry)
+        except OSError:continue
+    return cards
+
+
 def import_previous(old,new):
-    """Copy the memory cards (*.ps2) and game/mod-settings.json of an older installation into a new one. A card the
-    new installation already has is never overwritten; the settings are validated by the new runtime (mod_settings),
+    """Copy the memory cards (memory_cards: file and folder cards) and game/mod-settings.json of an older installation
+    into a new one. A card the new installation already has is never overwritten; the settings are validated by the new runtime (mod_settings),
     and invalid ones are left out. The settings are copied only from an installation of the same game: BT3 and BT4
     number their characters differently, so BT3's per-character settings would land on other BT4 fighters.
     Returns (copied, skipped) lists of names."""
@@ -1589,9 +1624,11 @@ def import_previous(old,new):
     source=data_folder(old/'game/runtime28')/'memcards';target=data_folder(new/'game/runtime28')/'memcards'
     require((new/'game/player-install.json').is_file(),'TTM-DEST-06',file=str(new),detail='not a new installation')
     target.mkdir(parents=True,exist_ok=True)
-    for card in sorted(source.glob('*.ps2')) if source.is_dir() else []:
+    for card in memory_cards(source):
         if (target/card.name).exists():skipped.append(card.name);continue
-        shutil.copy2(card,target/card.name);copied.append(card.name)
+        if card.is_dir():shutil.copytree(card,target/card.name)
+        else:shutil.copy2(card,target/card.name)
+        copied.append(card.name)
     for name in ONLINE_IMPORTED:                     # the online name, rules and window settings (TTM Online)
         source_file,target_file=old/ONLINE/name,new/ONLINE/name
         if not source_file.is_file():continue

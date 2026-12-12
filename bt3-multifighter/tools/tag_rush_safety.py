@@ -15,6 +15,19 @@ VICTIM_PREFLIGHT = 0x06D07600
 DASH_GUARD = 0x06D07D00  # after VICTIM_PREFLIGHT, below the shared CONTROL page
 # Native 1E9590 knockback flight, not the adjacent paired throw/vanish actions.
 LAUNCHED_ACTIONS = (213, 214, 223)
+# A call may take its victim out of a hit reaction (inclusive ranges of native actions): hit stun in place 189 and
+# 192..202, heavy stagger 203 / 204, launched upward 206, pushed back 207..209, dizzy 211 / 224, knocked back 212.
+# Launched flight (LAUNCHED_ACTIONS) keeps its own, older admission.
+# Still refused: the knock-down chain, where the native rush of the dash cannot connect (ground bounce 205, falling
+# 217, hitting the ground 218..222, hitting a wall 231..233, lying down 216, getting up 225..229), grabs and throws
+# 180..188 / 190 / 191, the knock-out collapse 210, the recoveries 215 / 230, 234 and everything above it.
+HIT_REACTIONS = ((189, 189), (192, 204), (206, 209), (211, 212), (224, 224))
+# What the technical check accepts at the chord, at the dash's begin and at the scene's start: those, launched flight
+# and, as before, the fall (217) a knock-back turns into in the very update of the dash's contact.
+START_REACTIONS = ((189, 189), (192, 204), (206, 209), (211, 214), (217, 217), (223, 224))
+# The check of who caused the reaction (free space between DASH_GUARD and the shared CONTROL page).
+HIT_SOURCE = 0x06D07EC0
+HIT_SOURCE_SECONDS = 3
 DAMAGE_RETURN = DAMAGE_CALL+8
 PLACE, FLOOR, QUERY = 0x06D09000, 0x06D0B000, 0x06D0B400
 STATE, DAMAGE_DONE, QUERY_STATS, END = 0x06D0E000, 0x06D0E000, 0x06D0E010, 0x06D10000
@@ -43,6 +56,11 @@ def emit_registered(a,actor,out,fail,tag):
     a.addiu(out,out,1);a.addiu(8,8,4);a.branch(5,out,10,tag);a.jump(fail);a.label(tag+'_found')
 
 
+def _sacrifice_variants():
+    from tag_rush_choreography import VARIANTS
+    return tuple(VARIANTS.index(n) for n in ('early_goku_piccolo','early_goku_piccolo_plan','early_goku_piccolo_plan_piccolo_lead') if n in VARIANTS)
+
+
 def emit_damage_attacker(a,out,victim,return_reg,fail,tag):
     """Only our exact native call may supply the captured initiator.
 
@@ -56,15 +74,20 @@ def emit_damage_attacker(a,out,victim,return_reg,fail,tag):
     a.lw(12,8,36);a.lw(13,8,8);a.r(0x2B,11,12,13);a.branch(4,11,0,fail)
     a.r(0,12,0,12,2);a.li(11,core.POINTERS);a.r(0x21,12,12,11);a.lw(12,12)
     a.branch(4,12,victim,tag+'_victim')
+    variants=_sacrifice_variants()
     # The special restraint can deliberately hit its captured Goku as well.
     # No general friendly-fire exception or attribution entry is installed.
-    a.lw(12,8,44);a.li(11,4);a.branch(5,12,11,fail)
+    a.lw(12,8,44)
+    for v in variants:a.li(11,v);a.branch(4,12,11,tag+'_sacrifice')
+    a.jump(fail);a.label(tag+'_sacrifice')
     a.lw(12,8,108);a.li(11,1);a.branch(5,12,11,fail)
     a.lw(12,8,28);a.r(0x2B,11,12,13);a.branch(4,11,0,fail)
     a.r(0,12,0,12,2);a.li(11,core.POINTERS);a.r(0x21,12,12,11);a.lw(12,12)
     a.branch(5,12,victim,fail)
     a.label(tag+'_victim');a.lw(12,8,28)
-    a.lw(11,8,44);a.li(10,4);a.branch(5,11,10,tag+'_attacker');a.lw(12,8,32)
+    a.lw(11,8,44)
+    for v in variants:a.li(10,v);a.branch(4,11,10,tag+'_partner')
+    a.jump(tag+'_attacker');a.label(tag+'_partner');a.lw(12,8,32)
     a.label(tag+'_attacker');a.r(0x2B,11,12,13);a.branch(4,11,0,fail)
     a.r(0,12,0,12,2);a.li(11,core.POINTERS);a.r(0x21,12,12,11);a.lw(12,12)
     a.branch(4,12,0,fail);a.branch(4,12,victim,fail);a.move(out,12)
@@ -105,7 +128,42 @@ def dash_guard_code():
     for reg in (20,21,22):a.branch(4,14,reg,'blocked');a.branch(4,15,reg,'blocked')
     a.jump('native');a.label('blocked');a.li(2,1)
     a.label('native');a.jr()
-    data=a.finish();assert DASH_GUARD+len(data)<=CONTROL,len(data);return data
+    data=a.finish();assert DASH_GUARD+len(data)<=HIT_SOURCE,len(data);return data
+
+
+def emit_hit_reaction(a,action,yes,scratch,ranges=HIT_REACTIONS):
+    """Branch to yes when the action in a register is one of HIT_REACTIONS (or of the given ranges)."""
+    for first,last in ranges:
+        a.addiu(scratch,action,-first);a.i(11,scratch,scratch,last-first+1);a.branch(5,scratch,0,yes)
+
+
+def hit_source_code():
+    """a0 victim index, t6 index of a fighter of the calling team -> t0 1 when a call may take the victim out of
+    its hit reaction, 0 when another team's hit caused it.
+
+    The only record of who hit whom is the lock-on threat hit log (LAST[victim]: attacker, game update + 1), kept
+    when 'Switch to your attacker' or 'Enemies targeting you' is on. 0 needs that log to be this battle's, its
+    last attributed hit on the victim to be at most HIT_SOURCE_SECONDS old and its attacker to be of another team
+    than the callers. No log, no attributed hit or an old one: 1 (the reaction is taken as the callers' own).
+    Leaf, t0..t3 only: the victim checks keep v0, a0, t4 and their own return address (t7) across it.
+    """
+    import guest_killfeed as feed
+    import lockon_threat as threat
+    import battle_mode_policy as modes
+    from native_map import ACTOR_HZ
+    a=Assembler(HIT_SOURCE);a.li(8,1)
+    a.li(9,threat.CONTROL);a.lw(10,9);a.li(11,threat.MAGIC);a.branch(5,10,11,'done')
+    a.lw(10,9,4);a.lw(11,28,-22364);a.branch(5,10,11,'done')
+    for index in (4,14):a.i(11,10,index,modes.ENGINE_ACTORS);a.branch(4,10,0,'done')
+    a.r(0,9,0,4,4);a.li(10,threat.LAST);a.r(0x21,9,9,10)
+    a.lw(10,9,4);a.branch(4,10,0,'done')
+    a.li(11,feed.CONTROL);a.lw(11,11,12);a.addiu(11,11,1);a.r(0x23,10,11,10)
+    a.i(11,10,10,HIT_SOURCE_SECONDS*ACTOR_HZ+1);a.branch(4,10,0,'done')
+    a.lw(9,9);a.i(11,10,9,modes.ENGINE_ACTORS);a.branch(4,10,0,'done')
+    modes.emit_team(a,10,9);modes.emit_team(a,11,14)
+    a.branch(4,10,11,'done');a.move(8,0)
+    a.label('done');a.jr()
+    data=a.finish();assert HIT_SOURCE+len(data)<=CONTROL,len(data);return data
 
 
 def damage_code():
@@ -119,12 +177,17 @@ def damage_code():
     a.branch(6,5,0,'no');a.li(9,1000000);a.r(0x2B,9,9,5);a.branch(5,9,0,'no')
     a.li(8,CONTROL);a.lw(12,8,36);a.lw(13,8,8);a.r(0x2B,11,12,13);a.branch(4,11,0,'no')
     a.r(0,12,0,12,2);a.li(11,core.POINTERS);a.r(0x21,12,12,11);a.lw(12,12);a.branch(4,12,4,'victim')
-    a.lw(12,8,44);a.li(11,4);a.branch(5,12,11,'no')
+    variants=_sacrifice_variants()
+    a.lw(12,8,44)
+    for v in variants:a.li(11,v);a.branch(4,12,11,'sacrifice_victim')
+    a.jump('no');a.label('sacrifice_victim')
     a.lw(12,8,108);a.li(11,1);a.branch(5,12,11,'no')
     a.lw(12,8,28);a.r(0x2B,11,12,13);a.branch(4,11,0,'no')
     a.r(0,12,0,12,2);a.li(11,core.POINTERS);a.r(0x21,12,12,11);a.lw(12,12);a.branch(5,12,4,'no')
     a.label('victim');a.lw(12,8,28)
-    a.lw(11,8,44);a.li(10,4);a.branch(5,11,10,'attacker');a.lw(12,8,32)
+    a.lw(11,8,44)
+    for v in variants:a.li(10,v);a.branch(4,11,10,'partner_attacker')
+    a.jump('attacker');a.label('partner_attacker');a.lw(12,8,32)
     a.label('attacker');a.r(0x2B,11,12,13);a.branch(4,11,0,'no');a.r(0,12,0,12,2)
     a.li(11,core.POINTERS);a.r(0x21,12,12,11);a.lw(16,12);a.branch(4,16,0,'no');a.branch(4,16,4,'no')
     a.li(8,DAMAGE_DONE);a.li(9,1);a.sw(9,8);a.jump('apply')
@@ -161,7 +224,10 @@ def preflight_code(base=PREFLIGHT, *, victim=False):
     # Requested/queued hits and native cinematic actions remain excluded.
     a.lw(8,16,2376)
     if victim:
-        for action in (*LAUNCHED_ACTIONS,217):a.li(9,action);a.branch(4,8,9,'ordinary_or_launched')
+        # s3 1: the victim is in a hit reaction (START_REACTIONS: hit stun, stagger, launched, pushed or knocked
+        # back, dizzy, its fall). Whether a call may begin there and who caused it is the consent check's question
+        # (HIT_REACTIONS, HIT_SOURCE).
+        a.li(19,1);emit_hit_reaction(a,8,'ordinary_or_launched',9,START_REACTIONS);a.move(19,0)
     a.addiu(9,8,-11);a.i(11,9,9,169);a.branch(4,9,0,'no9')
     a.label('ordinary_or_launched')
     if victim:
@@ -171,12 +237,17 @@ def preflight_code(base=PREFLIGHT, *, victim=False):
         # START's normal outgoing-handler cleanup may replace it with idle.
         # All four follow-up queues and every hit/reload guard still apply.
         a.lw(8,16,2380);a.li(9,-1);a.branch(4,8,9,'pending_safe')
-        a.li(9,217);a.branch(5,8,9,'no10');a.lw(8,16,2376)
-        for action in LAUNCHED_ACTIONS:a.li(9,action);a.branch(4,8,9,'pending_safe')
-        a.jump('no11');a.label('pending_safe')
+        a.li(9,217);a.branch(5,8,9,'no10');a.branch(4,19,0,'no11')
+        a.label('pending_safe')
     for off in ((2388,2392,2396,2400) if victim else (2380,2388,2392,2396,2400)):
         a.lw(8,16,off);a.li(9,0xFFFFFFFF);a.branch(5,8,9,'no12')
-    for off in (3480,3500,3512,0xFE0):a.lw(8,16,off);a.branch(5,8,0,'no13')
+    for off in (3480,3500,3512):a.lw(8,16,off);a.branch(5,8,0,'no13')
+    # The stun countdown: natively it only runs in the dizzy actions and survives every other one (the neutral
+    # action and the down action send the fighter back to its dizzy loop while it is set), so a victim taken out
+    # of a hit reaction keeps it and is dizzy again after the scene. Anyone else with it set is about to turn dizzy.
+    a.lw(8,16,0xFE0)
+    if victim:a.branch(4,8,0,'stun_clear');a.branch(4,19,0,'no13');a.label('stun_clear')
+    else:a.branch(5,8,0,'no13')
     for flag in map(FLAG,(0xB,0xBE,0x94,0x125,0x126,0x135)):
         for bank in (0x1085,0x10AD):
             a.i(36,8,16,bank+(flag>>3));a.i(12,8,8,1<<(flag&7));a.branch(5,8,0,'no14')
@@ -263,7 +334,7 @@ def pieces(original):
     import spawn_placement as terrain
     out=[(CONTACT,contact_code()),(TRAMPOLINE,trampoline_code(original)),(DAMAGE,damage_code()),
          (PREFLIGHT,preflight_code()),(VICTIM_PREFLIGHT,preflight_code(VICTIM_PREFLIGHT,victim=True)),
-         (DASH_GUARD,dash_guard_code()),(PLACE,place_code()),
+         (DASH_GUARD,dash_guard_code()),(HIT_SOURCE,hit_source_code()),(PLACE,place_code()),
          (FLOOR,core.rebound(beam.floor_code,FLOOR=FLOOR,QUERY=QUERY)()),
          (QUERY,core.rebound(terrain.query_code,QUERY=QUERY,CONTROL=QUERY_STATS-16)()),
          (STATE,bytes(0x100))]

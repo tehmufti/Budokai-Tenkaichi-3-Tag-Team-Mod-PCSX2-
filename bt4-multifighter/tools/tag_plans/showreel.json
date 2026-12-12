@@ -1,0 +1,121 @@
+{
+  "name": "showreel",
+  "title": "Plan player showreel: every engine feature in twelve seconds, for any two fighters",
+  "fps": 30,
+  "frames": 360,
+  "ground_y": 160,
+  "cast": {"lead": 55, "partner": 56, "victim": 114},
+  "fighters": [
+    {"role": "lead", "blend": 4,
+     "segments": [
+       {"anim": 55, "start": 0, "end": "end", "contact_at": 6, "contact_fit": true, "blend": 0, "duration": 10},
+       {"anim": 76, "start": 0, "end": 34, "contact_at": 8, "contact_fit": true, "duration": 22},
+       {"anim": "flight_idle", "start": 0, "end": 39, "duration": 40, "loop": true},
+       {"anim": 13, "start": 0, "end": 36, "duration": 28},
+       {"anim": "charge", "start": 0, "end": 38, "duration": 40, "loop": true},
+       {"anim": 262, "bank": 3, "start": 0, "end": 29, "duration": 40, "loop": true},
+       {"anim": 263, "bank": 3, "start": 0, "end": "end", "duration": 10},
+       {"anim": 264, "bank": 3, "start": 0, "end": 29, "duration": 90, "loop": true},
+       {"anim": "victory", "start": 0, "end": 120, "duration": 80, "pose": true}
+     ],
+     "root": [
+       {"t": 0, "pos": [0, 0, 10], "yaw": 180},
+       {"t": 18, "pos": [0, 0, 5], "yaw": 180, "ease": "smooth"},
+       {"t": 72, "pos": [0, -2, 6], "yaw": 180},
+       {"t": 100, "pos": [40, -60, 20], "yaw": 197, "ease": "smooth"},
+       {"t": 280, "pos": [40, -60, 20], "yaw": 197},
+       {"t": 300, "pos": [30, -58, 30], "yaw": 150, "ease": "smooth"},
+       {"t": 360, "pos": [30, -58, 30], "yaw": 150}
+     ]},
+    {"role": "partner", "blend": 4,
+     "segments": [
+       {"anim": 25, "start": 0, "end": 8, "duration": 40, "loop": true, "blend": 0},
+       {"anim": 57, "start": 0, "end": "end", "contact_at": 6, "contact_fit": true, "duration": 12},
+       {"anim": "flight_idle", "start": 0, "end": 39, "duration": 20, "loop": true},
+       {"anim": 13, "start": 0, "end": 36, "duration": 28},
+       {"anim": "flight_idle", "start": 0, "end": 39, "duration": 10, "loop": true},
+       {"anim": "charge", "start": 0, "end": 38, "duration": 40, "loop": true},
+       {"anim": 262, "bank": 3, "start": 0, "end": 29, "duration": 40, "loop": true},
+       {"anim": 263, "bank": 3, "start": 0, "end": "end", "duration": 10},
+       {"anim": 264, "bank": 3, "start": 0, "end": 29, "duration": 80, "loop": true},
+       {"anim": "victory", "start": 0, "end": 120, "duration": 80, "pose": true}
+     ],
+     "root": [
+       {"t": 0, "pos": [-110, -40, -20], "yaw": 100},
+       {"t": 40, "pos": [-12, -9, -86], "yaw": 60, "ease": "out"},
+       {"t": 52, "pos": [-12, -11, -88], "yaw": 60},
+       {"t": 72, "pos": [-14, -16, -84], "yaw": 60},
+       {"t": 100, "pos": [-40, -60, 20], "yaw": 163, "ease": "smooth"},
+       {"t": 280, "pos": [-40, -60, 20], "yaw": 163},
+       {"t": 300, "pos": [-30, -58, 30], "yaw": 210, "ease": "smooth"},
+       {"t": 360, "pos": [-30, -58, 30], "yaw": 210}
+     ]},
+    {"role": "victim", "blend": 3,
+     "segments": [
+       {"anim": 175, "start": 0, "end": 12, "blend": 0, "duration": 6},
+       {"anim": 163, "start": 0, "end": 14, "blend": 2, "duration": 12},
+       {"anim": 195, "start": 0, "end": 19, "blend": 2, "duration": 28},
+       {"anim": 218, "start": 0, "end": 8, "blend": 2, "duration": 44},
+       {"anim": 175, "start": 40, "end": 112, "duration": 110},
+       {"anim": 175, "start": 0, "end": 60, "blend": 3, "duration": 80},
+       {"anim": 198, "start": 0, "end": 19, "blend": 3, "duration": 80}
+     ],
+     "root": [
+       {"t": 0, "pos": [0, 0, 0], "yaw": 0},
+       {"t": 6, "pos": [0, 0, -2], "yaw": 0, "ease": "out"},
+       {"t": 18, "pos": [0, 0, -5], "yaw": 0, "ease": "out"},
+       {"t": 44, "pos": [0, -10, -80], "yaw": 0, "ease": "out"},
+       {"t": 46, "pos": [0, -10, -81], "yaw": 0},
+       {"t": 90, "pos": [0, -90, -100], "yaw": 0, "ease": "out"},
+       {"t": 200, "pos": [0, -80, -110], "yaw": 0, "ease": "smooth"},
+       {"t": 262, "pos": [0, -74, -160], "yaw": 0, "ease": "in"},
+       {"t": 290, "pos": [0, -70, -185], "yaw": 0, "ease": "out"},
+       {"t": 360, "pos": [0, -10, -200], "yaw": 0, "ease": "in"}
+     ]}
+  ],
+  "camera": [
+    {"t": 0, "eye": {"mid": ["lead", "victim"], "offset": [42, -6, 4]}, "look": {"mid": ["lead", "victim"]}},
+    {"t": 18, "eye": {"mid": ["lead", "victim"], "offset": [38, -10, 14]}, "look": {"mid": ["lead", "victim"]}, "ease": "smooth"},
+    {"t": 18, "eye": {"actor": "victim", "offset": [34, -8, 44]}, "look": {"actor": "victim"}, "cut": true},
+    {"t": 44, "eye": {"actor": "victim", "offset": [40, -14, 30]}, "look": {"actor": "victim"}, "roll": 12, "ease": "out"},
+    {"t": 46, "eye": [-44, 6, -52], "look": {"actor": "victim", "bone": 3}, "roll": -8, "cut": true},
+    {"t": 90, "eye": [-52, -20, -40], "look": {"actor": "victim", "bone": 3}, "roll": 0, "ease": "out"},
+    {"t": 100, "eye": {"actor": "lead", "offset": [-14, -4, 18]}, "look": {"actor": "lead"}, "cut": true, "closeup": true},
+    {"t": 138, "eye": {"actor": "lead", "offset": [-10, -3, 14]}, "look": {"actor": "lead"}, "closeup": true, "ease": "smooth"},
+    {"t": 140, "eye": {"actor": "partner", "offset": [14, -4, 18]}, "look": {"actor": "partner"}, "cut": true, "closeup": true},
+    {"t": 178, "eye": {"actor": "partner", "offset": [10, -3, 14]}, "look": {"actor": "partner"}, "closeup": true, "ease": "smooth"},
+    {"t": 180, "eye": [0, -74, 80], "look": {"actor": "victim"}, "cut": true},
+    {"t": 262, "eye": [0, -80, 66], "look": {"actor": "victim"}, "roll": 6, "ease": "smooth"},
+    {"t": 280, "eye": [90, -90, -70], "look": {"actor": "victim"}, "roll": 0, "ease": "out"},
+    {"t": 282, "eye": {"mid": ["lead", "partner"], "offset": [0, 12, 58]}, "look": {"mid": ["lead", "partner"]}, "cut": true},
+    {"t": 360, "eye": {"mid": ["lead", "partner"], "offset": [0, 8, 46]}, "look": {"mid": ["lead", "partner"]}, "ease": "smooth"}
+  ],
+  "cues": [
+    {"cue": "hit", "t": 6, "by": "lead", "bone": 21, "on": "victim", "share": 10},
+    {"cue": "hit", "t": 18, "by": "lead", "bone": 21, "on": "victim", "share": 15, "heavy": true},
+    {"cue": "hitstop", "t": 18, "frames": 4},
+    {"cue": "shake", "t": 18, "strength": 2.5, "frames": 10},
+    {"cue": "flash", "t": 18, "frames": 4, "color": "#FFFFFF", "peak": 0.3},
+    {"cue": "sfx", "t": 19, "id": 30},
+    {"cue": "hit", "t": 46, "by": "partner", "bone": 21, "on": "victim", "share": 15, "heavy": true},
+    {"cue": "voice", "t": 46, "role": "partner", "kind": "exert", "line": 78},
+    {"cue": "hitstop", "t": 46, "frames": 4},
+    {"cue": "shake", "t": 46, "strength": 3, "frames": 12},
+    {"cue": "aura", "role": "lead", "t0": 100, "t1": 280},
+    {"cue": "aura", "role": "partner", "t0": 110, "t1": 280},
+    {"cue": "voice", "t": 168, "role": "lead", "kind": "shout", "line": 80},
+    {"cue": "beam", "role": "lead", "charge": 140, "fire": 190, "stop": 270, "scale": [1.0, 1.6]},
+    {"cue": "beam", "role": "partner", "charge": 150, "fire": 200, "stop": 270, "scale": [0.8, 1.4]},
+    {"cue": "burst", "t": 262, "share": 60},
+    {"cue": "flash", "t": 262, "frames": 16, "color": "#FFF2C8", "peak": 0.7},
+    {"cue": "shake", "t": 262, "strength": 5, "frames": 18}
+  ],
+  "captions": [
+    {"t0": 0, "t1": 18, "text": "own jab, then own heavy straight: contact warp + contact fit"},
+    {"t0": 18, "t1": 46, "text": "knock-away: the victim travels; tracking camera with roll; partner dashes in"},
+    {"t0": 46, "t1": 100, "text": "partner's own strike launches it; cut to a low angle"},
+    {"t0": 100, "t1": 180, "text": "own ki charge, close-ups (cuts), then the beam stance"},
+    {"t0": 180, "t1": 280, "text": "two beams growing, burst with flash and shake"},
+    {"t0": 280, "t1": 360, "text": "own victory poses; the victim falls; hand-back"}
+  ]
+}

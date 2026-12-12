@@ -1,4 +1,4 @@
-"""Two native beam SFX in a private, checked SPU bank for local tag attacks.
+"""Per-technique beam sounds with a private, checked fallback bank.
 
 The source bank's sequence/header layout is retained, but every sample except
 Goku's primary beam charge45 and fire46 is replaced by native silence. No voice
@@ -156,7 +156,148 @@ def init_code():
     a.label('error');a.sw(8,16,S['error']);a.li(8,FAILED);a.sw(8,16,S['status'])
     a.label('no');a.li(2,0xFFFFFFFF);a.jump('done')
     a.label('wait');a.move(2,0);a.label('done');tag.restore(a,result=2);a.jr()
-    data=a.finish();assert INIT+len(data)<=TICK;return data
+    data=a.finish();assert INIT+len(data)<=WANTED;return data
+
+
+# Voice and beam uploads share the same fixed character slots. The EE file
+# buffers are scratch and can be reused before this callback, so never follow
+# pointers into them. Index the disc's actual sound data once instead.
+WANTED,ROUTE,BANKS=INIT+0xB00,EXIT+0x400,STATE+0x100
+SAMPLES=(45,49,53,46,50,54)  # the three technique slots, charge then fire
+
+
+@lru_cache(maxsize=4)
+def sound_index(iso):
+    """Identify any resident copy of the exact charge or shot, including for extras.
+
+    A body size can identify several characters or languages. Keep a sample
+    only if every bank of that size plays the same non-looping wave at that
+    index. No character sample data is installed in this table.
+    """
+    import sys
+    from prototype import ROOT
+    if str(ROOT.parent) not in sys.path:sys.path.insert(0,str(ROOT.parent))
+    from iso_compatibility.disc import Disc,package
+    from native_map import SERIAL
+    import regional,tag_beam_profiles as profiles
+    bt4=SERIAL=='SLUS-21978'
+    count=250 if bt4 else 161
+    rows={}; by_size={}
+    with Disc(Path(iso)) as disc:
+        for language in range(2):
+            for char in range(count):
+                file=(0x1D012 if bt4 else 3034)+language*count+char
+                try:
+                    data=disc.read(file if bt4 else regional.FILE_ID(file))
+                    (base,end),(h,seq),(start,stop)=package(data)
+                except ValueError:
+                    continue  # spare slots and missing voice banks
+                size=end-base
+                if not (0<size<=585728 and size%16==0 and seq-h==3712 and stop-start==1728):continue
+                header=data[h:seq];table=_u(header,48)
+                sounds=[None]*6
+                if (header[table:table+8]==b'IECSigaV' and table+244<=len(header)
+                        and _u(header,table+12)==56):
+                    for j,i in enumerate(SAMPLES):
+                        row=table+_u(header,table+16+4*i)
+                        nxt=table+_u(header,table+16+4*(i+1))
+                        if max(row,nxt)+8>len(header):continue
+                        lo,hi=_u(header,row),_u(header,nxt)
+                        if (0<=lo<hi<=size and lo%16==hi%16==0 and 2048<=hi-lo<=32768
+                                and not header[row+6]):
+                            sounds[j]=hashlib.sha256(header[row+4:row+6]+data[base+lo:base+hi]).digest()
+                rows.setdefault(char,sounds)
+                if size in by_size:
+                    sounds=[old if old==new else None for old,new in zip(by_size[size],sounds)]
+                by_size[size]=sounds
+    classes={None:0}
+    wanted=bytearray(512)
+    for char in range(count):
+        profile=profiles.profile(char,bt4=bt4)
+        if char==49:source,slot=49,4  # Fusion Rush names this slot explicitly.
+        elif profile['mode'] in ('own','donor'):
+            source=char if profile['mode']=='own' else profile['donor']
+            slot=profile['slot']
+        else:continue
+        if source not in rows or slot not in (2,3,4):continue
+        for phase in (0,1):
+            key=rows[source][slot-2+3*phase]
+            if key not in classes and len(classes)<256:classes[key]=len(classes)
+            wanted[char*2+phase]=classes.get(key,0)
+    by_phase=[set(wanted[n::2]) for n in (0,1)]
+    packed=bytearray()
+    for size,row in sorted(by_size.items()):
+        values=bytes(classes.get(x,0) if classes.get(x,0) in by_phase[j//3] else 0 for j,x in enumerate(row))
+        if any(values) and BANKS+8+len(packed)+8<=DATA:
+            packed.extend(struct.pack('<H',size//16)+values)
+    return bytes(wanted),struct.pack('<II',len(packed)//8,0)+packed
+
+
+def route_code():
+    """a0 private mask, a1 private sample, a2 actor character -> a0/a1 one-shot.
+
+    Read only slots 4 and 5. Never allocate, stop, reload or write a fighter's
+    bank. The original private sound remains the fallback on any uncertainty.
+    """
+    a=Assembler(ROUTE)
+    a.i(11,8,6,256);a.branch(4,8,0,'done')
+    a.addiu(7,5,-45);a.i(11,8,7,2);a.branch(4,8,0,'done')
+    a.r(0,6,0,6,1);a.r(0x21,6,6,7);a.li(8,WANTED);a.r(0x21,6,6,8)
+    a.i(36,6,6,0);a.branch(4,6,0,'done')
+    a.lw(8,16,S['sound']);a.addiu(8,8,76*4);a.addiu(9,0,16)
+    a.label('bank')
+    for off in (0,4,8):a.lw(10,8,off);a.branch(4,10,0,'next')
+    for off in (48,52):a.lw(10,8,off);a.branch(5,10,0,'next')
+    for off,n in ((28,3712),(32,1728),(36,585728),(40,4096),(44,2048)):
+        a.lw(10,8,off);a.li(11,n);a.branch(5,10,11,'next')
+    a.i(36,10,8,56);a.addiu(11,0,56);a.branch(5,10,11,'next')
+    a.lw(10,8,24);a.i(12,11,10,15);a.branch(5,11,0,'next')
+    a.r(2,10,0,10,4)
+    # Binary search the immutable disc index by resident body size.
+    a.li(11,BANKS);a.lw(12,11);a.i(11,13,12,(DATA-BANKS)//8);a.branch(4,13,0,'done')
+    a.move(13,0)
+    a.label('search');a.r(0x2B,14,13,12);a.branch(4,14,0,'next')
+    a.r(0x21,14,12,13);a.r(2,14,0,14,1);a.r(0,15,0,14,3);a.r(0x21,15,15,11)
+    a.lw(24,15,8);a.i(12,24,24,65535);a.branch(4,24,10,'match')
+    a.r(0x2B,24,24,10);a.branch(4,24,0,'lower')
+    a.addiu(13,14,1);a.jump('search')
+    a.label('lower');a.move(12,14);a.jump('search')
+    a.label('match');a.branch(4,7,0,'charge');a.addiu(15,15,3)
+    a.label('charge');a.addiu(10,0,45);a.r(0x21,10,10,7)
+    for slot in range(3):
+        a.i(36,11,15,10+slot);a.branch(4,11,6,'check')
+        a.addiu(10,10,4)
+    a.jump('next')
+    # SndBank.loopBits. A borrowed clip must be safe to finish by itself.
+    a.label('check');a.r(2,11,0,10,3);a.r(0x21,11,11,8);a.i(36,11,11,57)
+    a.i(12,12,10,7);a.addiu(13,0,1);a.r(4,13,12,13);a.r(0x24,11,11,13)
+    a.branch(5,11,0,'next');a.move(4,9);a.move(5,10);a.jump('done')
+    a.label('next');a.addiu(8,8,76);a.r(0,9,0,9,1);a.addiu(10,0,32);a.branch(4,9,10,'bank')
+    a.label('done');a.jr()
+    data=a.finish();assert ROUTE+len(data)<=STATE;return data
+
+
+def indexed_pieces(iso):
+    wanted,banks=sound_index(str(Path(iso).resolve()))
+    assert WANTED+len(wanted)<=TICK and BANKS+len(banks)<=DATA
+    return [(WANTED,wanted),(ROUTE,route_code()),(BANKS,banks)]
+
+
+def play_beam(a,role):
+    """Use the current emitter's sound. If the native driver declines, fall back."""
+    import tag_plan_engine as engine,tag_rush_scene as scene,tag_rush_assets as assets
+    a.lw(4,16,S['mask']);a.lw(5,29,0x308);a.lw(6,20,scene.R['character'])
+    a.i(12,8,21,assets.PLAN);a.branch(4,8,0,f'choose{role}')
+    a.li(8,engine.STATE);a.lw(9,8,engine.E['fus_on']);a.branch(4,9,0,f'choose{role}')
+    a.addiu(6,0,49)  # Gotenks is drawn in place of a hidden fighter.
+    a.label(f'choose{role}');a.call(ROUTE);a.sw(4,29,0x30C)
+    a.label(f'play{role}');a.lw(6,29,0x310);a.lw(7,29,0x314);a.move(8,0);a.call(A(0x124F88))
+    a.i(10,8,2,0);a.branch(4,8,0,f'played{role}')
+    a.lw(4,16,S['mask']);a.lw(8,29,0x30C);a.branch(4,4,8,f'played{role}')
+    a.sw(4,29,0x30C);a.lw(5,29,0x308);a.jump(f'play{role}')
+    a.label(f'played{role}')
+
+
 
 
 def tick_code():
@@ -181,21 +322,32 @@ def tick_code():
     a.lw(9,17,scene.S['ticks']);a.li(10,60);a.r(0x19,0,9,10);a.r(0x12,9,0,0)
     a.r(0x2B,8,9,8);a.li(9,46);a.branch(4,8,0,'fire');a.li(9,45)
     a.label('fire');a.sw(9,29,0x300)
+    import tag_plan_engine as engine
     for role,flag in enumerate((assets.BEAM_LEAD,assets.BEAM_PARTNER)):
         end=f'role_end{role}'
+        a.i(12,8,21,assets.PLAN);a.branch(4,8,0,f'ordinary{role}')
+        # A plan-driven scene: follow that role's emitter (2 charging, 1 firing). An idle role forgets
+        # what it played, so a later beam of the same fighter sounds again.
+        a.li(8,engine.STATE);a.lw(9,8);a.li(10,engine.MAGIC);a.branch(5,9,10,end)
+        a.lw(8,8,engine.E['beam']+4*role);a.branch(5,8,0,f'plan_live{role}')
+        a.lw(9,16,S['roles']);a.i(12,9,9,0xF&~((1<<role)|(1<<(role+2))));a.sw(9,16,S['roles']);a.jump(end)
+        a.label(f'plan_live{role}');a.li(9,1);a.branch(4,8,9,f'plan_fire{role}')
+        a.li(9,45);a.li(20,1<<role);a.jump(f'bit{role}')
+        a.label(f'plan_fire{role}');a.li(9,46);a.li(20,1<<(role+2));a.jump(f'bit{role}')
+        a.label(f'ordinary{role}')
         a.i(12,8,21,flag);a.branch(4,8,0,end)
         a.lw(9,29,0x300);a.li(8,45);a.li(20,1<<role);a.branch(4,9,8,f'bit{role}');a.li(20,1<<(role+2))
-        a.label(f'bit{role}');a.lw(8,16,S['roles']);a.r(0x24,8,8,20);a.branch(5,8,0,end)
+        a.label(f'bit{role}');a.sw(9,29,0x308);a.lw(8,16,S['roles']);a.r(0x24,8,8,20);a.branch(5,8,0,end)
         a.sw(20,29,0x304);a.li(20,scene.ROWS+role*scene.STRIDE);scene.identity(a,20,end,f'beam_audio{role}')
         a.lw(8,28,-20712);full.pointer(a,8,0x200,end);a.lw(8,8,104);a.i(11,8,8,30);a.branch(4,8,0,end)
         a.lw(4,20,scene.R['model_id']);a.li(5,3);a.addiu(6,29,0x320);a.call(A(0x2058E0))
         a.addiu(4,29,0x320);a.addiu(5,29,0x310);a.addiu(6,29,0x314)
         a.li(8,0x43480000);a.emit((0x11<<26)|(4<<21)|(8<<16)|(12<<11))
         a.li(8,0x44BB8000);a.emit((0x11<<26)|(4<<21)|(8<<16)|(13<<11));a.call(A(0x1D9DB0))
-        a.lw(4,16,S['mask']);a.lw(5,29,0x300);a.lw(6,29,0x310);a.lw(7,29,0x314);a.move(8,0);a.call(A(0x124F88))
+        play_beam(a,role)
         a.i(10,8,2,0);a.branch(5,8,0,end)
         a.lw(20,29,0x304);a.lw(8,16,S['roles']);a.r(0x25,8,8,20);a.sw(8,16,S['roles'])
-        a.lw(8,29,0x300);a.li(9,45);a.branch(5,8,9,f'count_fire{role}')
+        a.lw(8,29,0x308);a.li(9,45);a.branch(5,8,9,f'count_fire{role}')
         a.lw(8,16,S['charge']);a.addiu(8,8,1);a.sw(8,16,S['charge']);a.jump(end)
         a.label(f'count_fire{role}');a.lw(8,16,S['fire']);a.addiu(8,8,1);a.sw(8,16,S['fire']);a.label(end)
     a.jump('done')
@@ -218,7 +370,7 @@ def release_code():
 
 def exit_code():
     a=Assembler(EXIT);tag.save(a);a.call(A(0x124A28));a.call(RELEASE);tag.restore(a);a.jr()
-    data=a.finish();assert EXIT+len(data)<=STATE;return data
+    data=a.finish();assert EXIT+len(data)<=ROUTE;return data
 
 
 def pieces(iso,manager):
@@ -227,4 +379,4 @@ def pieces(iso,manager):
                           body_size=bank['sizes'][0],header_size=bank['sizes'][1],sequence_size=bank['sizes'][2],
                           raw_header=DATA+bank['header_offset'],raw_sequence=DATA+bank['sequence_offset']).items():
         struct.pack_into('<I',state,S[key],value)
-    return [(INIT,init_code()),(TICK,tick_code()),(RELEASE,release_code()),(EXIT,exit_code()),(STATE,bytes(state)),(DATA,bank['data'])]
+    return [*indexed_pieces(iso),(INIT,init_code()),(TICK,tick_code()),(RELEASE,release_code()),(EXIT,exit_code()),(STATE,bytes(state)),(DATA,bank['data'])]

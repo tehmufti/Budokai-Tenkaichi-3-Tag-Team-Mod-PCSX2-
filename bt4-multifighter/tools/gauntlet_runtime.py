@@ -380,7 +380,8 @@ def admit_code():
         a.sw(0, 18, off)
     a.r(0, 9, 0, 17, 4); a.li(8, story_rules.STATS); a.r(0x21, 8, 8, 9)
     a.lw(9, 20, S['damage']); a.sw(9, 8); a.lw(9, 20, S['defense']); a.sw(9, 8, 4); a.sw(0, 8, 8); a.sw(0, 8, 12)
-    a.lw(5, 20, S['difficulty']); a.sw(5, 21, -8)
+    # Like Team Battle, convert the menu setting to this disc's AI level.
+    a.lw(4, 20, S['difficulty']); a.call(A(0x261738)); a.move(5, 2); a.sw(5, 21, -8)
     a.li(22, AI_GLOBAL); a.lw(23, 22)
     a.r(0, 8, 0, 17, 12); a.li(9, SHADOWS[0]); a.r(0x21, 8, 8, 9); a.sw(8, 22)
     a.i(12, 4, 17, 1); a.call(A(0x1BB478)); a.sw(23, 22)
@@ -672,7 +673,9 @@ def emit_cpu(a, physical_reg, value_reg, actor_reg):
     """Set (value 1) or hold (0) a CPU fighter's flag in both places the start gate keeps it (t0, t1)."""
     import team_start_gate as start
     a.sw(value_reg, actor_reg, 0x1278)
-    a.r(0, 9, 0, physical_reg, 2); a.li(8, start.CONTROL + 0x40); a.r(0x21, 8, 8, 9); a.sw(value_reg, 8)
+    # The caller can pass t0 as the value. Do not overwrite it with the gate address.
+    assert value_reg not in (9, 10)
+    a.r(0, 9, 0, physical_reg, 2); a.li(10, start.CONTROL + 0x40); a.r(0x21, 9, 9, 10); a.sw(value_reg, 9)
 
 
 FIND, COUNT = WAVE + 0x3800, WAVE + 0x3C00
@@ -1534,15 +1537,19 @@ def tables(run):
         return at
     struct.pack_into('<I', waves, 0, len(run['waves']))
     count = len(run['waves'])
+    # A Tower (gauntlet_data.towers) counts floors and ends with TOWER CLEARED.
+    tower = run.get('kind') == 'tower'
+    banner, reached, won = (('FLOOR {n} / {count}', 'REACHED FLOOR {n} / {count}', 'TOWER CLEARED') if tower else
+                            ('WAVE {n} / {count}', 'REACHED WAVE {n} / {count}', 'GAUNTLET CLEARED'))
     for w, wave in enumerate(run['waves']):
         row = WAVE_HEADER + WAVE_STRIDE * w
         fighters = wave['enemies']
         if not 1 <= len(fighters) <= 5:
             raise ValueError('A wave needs 1..5 fighters')
         struct.pack_into('<5I', waves, row, len(fighters), wave['difficulty'],
-                         string(localization.tr('WAVE {n} / {count}', None, n=w + 1, count=count)),
+                         string(localization.tr(banner, None, n=w + 1, count=count)),
                          string(wave_title(wave)),
-                         string(localization.tr('REACHED WAVE {n} / {count}', None, n=w + 1, count=count)))
+                         string(localization.tr(reached, None, n=w + 1, count=count)))
         for k, f in enumerate(fighters):
             struct.pack_into('<5I', waves, row + 32 + FIGHTER_STRIDE * k, f['character'], f['costume'], f['hp'],
                              round(f['damage'] * 1000), round(f['defense'] * 1000))
@@ -1551,9 +1558,9 @@ def tables(run):
         if 0 <= int(character) < 256:
             struct.pack_into('<I', names, int(character) * 4, string(name))
     run['_names_blob'] = bytes(names)
-    pointers = dict(text_next=string(localization.tr('NEXT WAVE', None)),
+    pointers = dict(text_next=string(localization.tr('NEXT FLOOR' if tower else 'NEXT WAVE', None)),
                     text_ready=string(localization.tr('GET READY', None)),
-                    text_won=string(localization.tr('GAUNTLET CLEARED', None)))
+                    text_won=string(localization.tr(won, None)))
     if len(strings) > PACKET - STRINGS:
         raise ValueError('Gauntlet texts exceed their reservation')
     if len(waves) > STRINGS - WAVES:

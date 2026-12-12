@@ -293,8 +293,8 @@ Los registros técnicos y las herramientas de diagnóstico permanecen en inglés
 ## Ajustes
 
 **Modos del mod → Ajustes del mod** (con el mando) y **Mod settings.cmd**
-(editor de escritorio) ofrecen todos los ajustes con las mismas 19 categorías:
-Menús, Jugadores y mandos, Controles, Movimiento, Cinemáticas, Reglas de combate, Rush en equipo, Fusión,
+(editor de escritorio) ofrecen todos los ajustes con las mismas 20 categorías:
+Menús, Jugadores y mandos, Controles, Movimiento, Cinemáticas, Reglas de combate, Rush en equipo, Daño de los ataques en equipo, Fusión,
 Luchadores, Gigantes, Interfaz, Interfaz dividida, Espectador, Reanimación,
 Inferioridad numérica, Forcejeos de rayos, Entrenamiento,
 Opciones de inicio (reiniciar), Diagnóstico. Ambos incluyen también las
@@ -397,7 +397,7 @@ reactivarlos.
 ### Cambiar el disco del juego
 
 El editor de escritorio (Mod settings.cmd; Mod settings.sh en Linux) tiene una
-página más después de las 19 categorías: **Disco del juego**. Con ella eliges
+página más después de las 20 categorías: **Disco del juego**. Con ella eliges
 cuál de tus ISO inicia Play, y cada cambio se aplica al momento (Guardar y
 Cancelar son para las demás páginas):
 

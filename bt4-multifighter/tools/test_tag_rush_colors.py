@@ -117,6 +117,27 @@ class ColorTests(unittest.TestCase):
         c.w(fx.ROWS+fx.R['source_character'],20);c.r[4]=fx.ROWS;run(c,colors.APPLY)
         self.assertEqual(c.read(colors.STORAGE+colors.PALETTE,colors.PACKET_SIZE),first)
 
+    def test_blue_galick_kamehameha_plan_keeps_vegeta_purple_and_uses_purple_parameters(self):
+        import tag_team_rush as tag
+        import tag_plan_engine as engine
+        c=configured();source=SOURCE+0x4000;destination=colors.PARAM_STORAGE;field=fx.DESC+448+8
+        raw=struct.pack('<4f',10.,20.,240.,80.)*20;c.write(source,raw);c.write(destination,b'P'*len(raw))
+        c.write(colors.PARAM_RECIPES,struct.pack('<4I',field,source,destination,0))
+        table=bytearray(1024)
+        for cid,col in((122,colors.BLUE),(35,colors.PURPLE)):struct.pack_into('<I',table,4*cid,col[0]|col[1]<<8|col[2]<<16)
+        c.write(colors.COLORS,bytes(table))
+        c.w(fx.ROWS+fx.R['source_character'],122);c.w(fx.ROWS+fx.STRIDE+fx.R['source_character'],35)
+        c.w(tag.CONTROL+tag.C['variant'],5);c.w(engine.STATE,engine.MAGIC)
+        c.w(engine.STATE+engine.E['color'],0);c.w(engine.STATE+engine.E['color']+4,0)
+        c.write(colors.APPLY,colors.apply_code(1,1))
+        for role,color,wanted_param in((0,colors.BLUE,source),(1,colors.PURPLE,destination)):
+            row=fx.ROWS+role*fx.STRIDE;c.w(row+field,source);c.r[4]=row;run(c,colors.APPLY)
+            self.assertEqual(c.r[2],1)
+            got=c.read(colors.STORAGE+role*colors.ROLE_STRIDE+colors.PALETTE+104,3)
+            self.assertEqual(got,bytes(20+(200*channel+127)//255 for channel in color),role)
+            self.assertEqual(c.u(row+field),wanted_param,role)
+        for t in range(3):self.assertEqual(colors.texture_gain(1,5,t),168)
+
     def test_blue_pair_keeps_vegeta_gold_and_trunks_pair_keeps_both_purple(self):
         import tag_team_rush as tag
         for variant,wanted in ((5,(colors.BLUE,colors.GOLD)),(6,(colors.PURPLE,colors.PURPLE))):
@@ -127,6 +148,18 @@ class ColorTests(unittest.TestCase):
                 got=c.read(colors.STORAGE+role*colors.ROLE_STRIDE+colors.PALETTE+104,3)
                 expected=bytes(20+(200*channel+127)//255 for channel in color)
                 self.assertEqual(got,expected,(variant,role))
+
+    def test_plan_deep_tint_preserves_white_core_luminance_and_gain(self):
+        import tag_plan_engine as engine
+        c=configured();c.w(engine.STATE,engine.MAGIC)
+        c.w(engine.STATE+engine.E['color'],colors.PURPLE[0]|(colors.PURPLE[1]<<8)|(colors.PURPLE[2]<<16))
+        c.write(colors.RECIPES+20,struct.pack('<I',128))
+        c.r[4]=fx.ROWS;run(c,colors.APPLY);self.assertEqual(c.r[2],1)
+        p=colors.STORAGE+colors.PALETTE
+        self.assertEqual(c.read(p+96,4),bytes((180,180,180,50)))
+        self.assertEqual(c.read(p+100,4),bytes((35,35,35,10)))
+        base=(20*180+127)//255
+        self.assertEqual(c.read(p+104,4),bytes((*(base+(200*ch+127)//255 for ch in colors.PURPLE),1)))
 
     def test_unknown_ids_use_gold_and_invalid_rows_cannot_write(self):
         c=configured();c.w(fx.ROWS+fx.R['source_character'],999);c.r[4]=fx.ROWS;run(c,colors.APPLY)

@@ -256,7 +256,8 @@ class ModSettingsTests(unittest.TestCase):
 
 
 PLAYER_DEFAULTS = Path(settings.__file__).resolve().parents[2] / 'player-installer' / 'player-defaults.json'
-PAGES = ('Menus', 'Players and controllers', 'Controls', 'Movement', 'Cinematics', 'Battle rules', 'Tag-team rush', 'Fusion', 'Fighters', 'Giants', 'HUD',
+PAGES = ('Menus', 'Players and controllers', 'Controls', 'Movement', 'Cinematics', 'Battle rules', 'Tag-team rush',
+         'Tag attack damage', 'Fusion', 'Fighters', 'Giants', 'HUD',
          'Split-screen HUD', 'Spectating', 'Revival', 'Outnumbered', 'Beam struggles', 'Training',
          'Launch options (restart)',
          'Diagnostics')
@@ -292,9 +293,11 @@ class OrganisationTests(unittest.TestCase):
             self.assertIn(key, pages[row[4]])
             if key in features.OPTIONS: self.assertEqual(features.OPTIONS[key][4], row[4], key)
         self.assertEqual(pages['Revival'], settings.REVIVE_KEYS)
-        self.assertEqual(len(settings.REVIVE_KEYS), 11)
-        self.assertEqual(pages['HUD'], (*settings.DISPLAY_KEYS, 'lockoff_target_hud', 'lockon_target_marker', 'lockon_target_style',
-                                        'lockon_target_look', 'lockon_threat_marks', 'tag_team_rush_show_meter'))
+        self.assertEqual(len(settings.REVIVE_KEYS), 15)      # with the CPU revival rows
+        self.assertEqual(pages['HUD'], (*settings.DISPLAY_KEYS, 'show_combo_hits', 'show_combo_damage', 'lockoff_target_hud',
+                                        'lockon_target_marker', 'lockon_target_style',
+                                        'lockon_target_look', 'lockon_threat_marks', 'tag_team_rush_show_meter',
+                                        'hud_message_position'))
         self.assertEqual(pages['Fusion'][:4], ('fusion_enabled', settings.COOP_FUSION_KEY, 'show_fusion_control_owner',
                                                'show_fusion_control_countdown'))
         self.assertIn(settings.EXCEPTIONS_GROUP, pages)
@@ -302,7 +305,8 @@ class OrganisationTests(unittest.TestCase):
         self.assertEqual(settings.ui_fields()['language'][4:], ('Menus', 'Language / Idioma'))
         self.assertEqual(pages['Controls'], (settings.LOCKON_KEY, settings.LOCKON_HOLD_KEY, 'lockoff_enabled', 'lockoff_button', 'lockoff_hold_seconds',
                                              'lockon_right_stick', 'lockon_right_stick_mode', 'lockon_cycle_order',
-                                             'lockon_attacker_switch', 'lockon_after_ko'))
+                                             'lockon_attacker_switch', 'lockon_after_ko', 'lockon_keep_target',
+                                             'taunt_button'))
         # "(restart)" marks exactly the four launch options.
         restart = {key for key, row in settings.ui_fields().items() if '(restart' in row[5]}
         self.assertEqual(restart, set(features.RESTART_KEYS))
@@ -313,11 +317,15 @@ class OrganisationTests(unittest.TestCase):
         self.assertEqual({key: got[key] for key in choices}, choices)
 
     def test_tag_rush_page_defaults_save_and_help_are_available_in_both_languages(self):
-        expected = {'tag_team_rush_enabled': True, 'tag_team_rush_damage': 15000,
+        expected = {'tag_team_rush_enabled': True, 'tag_team_rush_cpu_attacks': 'cpu_tag_on', 'tag_team_rush_damage': 15000,
                     'tag_team_rush_charge_seconds': 25, 'tag_team_rush_keep_meter_on_miss': False,
                     'tag_team_rush_shared_camera': False,
                     'tag_team_rush_sacrifice_enabled': True,
-                    'tag_team_rush_sacrifice_multiplier': 2.0}
+                    'tag_team_rush_sacrifice_multiplier': 2.0,
+                    'tag_team_rush_cost': 'meter_only', 'tag_team_rush_second_input': False,
+                    'tag_team_rush_chase': False, 'tag_team_rush_chase_links': 3,
+                    'tag_team_rush_chase_meter': 'chase_cost',
+                    'tag_team_rush_chase_large_hud': False}
         self.assertEqual(dict(settings.GROUPS)['Tag-team rush'], tuple(expected))
         self.assertEqual({key: settings.DEFAULTS[key] for key in expected}, expected)
         choices = dict(expected, tag_team_rush_damage=18000, tag_team_rush_charge_seconds=40,

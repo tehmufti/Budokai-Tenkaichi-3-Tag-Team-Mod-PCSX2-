@@ -428,6 +428,8 @@ def _validate_memory(ram,manager=None,count=None):
         expected=fusion_duration.dependency_override(ram,p,expected)
         import multiplayer_fusion
         expected=multiplayer_fusion.dependency_override(ram,p,expected)
+        import rumble_runtime
+        expected=rumble_runtime.dependency_override(ram,p,expected)
         if ram[p:p+len(expected)]!=expected:
             # Older checkpoints predate revivable allies in target selection.
             # Accept only the exact original emission and its exact padding.

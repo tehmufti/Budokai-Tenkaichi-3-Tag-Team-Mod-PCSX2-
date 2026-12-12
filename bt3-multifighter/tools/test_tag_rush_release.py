@@ -1,4 +1,4 @@
-"""Normal settings integration must never leak offline attacks into netplay."""
+"""Offline and network tag preparation share settings and keep separate profiles."""
 import os
 from pathlib import Path
 import subprocess
@@ -51,7 +51,7 @@ class ReleaseAdmissionTests(unittest.TestCase):
             self.assertNotIn('Europa/Japón',translated)
         self.assertNotEqual(localization.tr(note,'es'),note)
 
-    def test_online_forces_tag_off_and_strips_private_test_profile(self):
+    def test_online_uses_room_rules_and_strips_private_test_profile(self):
         kit=Path(__file__).resolve().parents[2]/'bt3-multifighter/online/netplay'
         if not kit.is_dir():self.skipTest('Shared online source is not present')
         script=('import os; import kit_settings as s; import kit_prepare_launch as launch; '
@@ -59,14 +59,14 @@ class ReleaseAdmissionTests(unittest.TestCase):
                 'keys=("tag_team_rush_enabled","tag_team_rush_damage",'
                 '"tag_team_rush_charge_seconds","tag_team_rush_training_full","tag_team_rush_shared_camera",'
                 '"tag_team_rush_keep_meter_on_miss"); '
-                'assert not s.match_settings({"tag_team_rush_enabled":True},{},"en")[keys[0]]; '
-                'assert all(k in s.CLASS for k in keys); '
-                'assert all(k not in s.GAMEPLAY for k in keys); '
-                'assert s.CLASS[keys[-1]]=="na"; '
-                'assert s.gameplay_problems({keys[-1]:True}); '
-                'assert keys[-1] not in s.gameplay_diff({keys[-1]:True}); '
+                'assert s.match_settings({},{},"en")[keys[0]]; '
+                'assert not s.match_settings({keys[0]:False},{},"en")[keys[0]]; '
+                'assert all(k in s.GAMEPLAY for k in keys if k!=keys[3]); '
+                'assert s.CLASS[keys[3]]=="na"; '
+                'assert not s.gameplay_problems({keys[-1]:True}); '
+                'assert keys[-1] in s.gameplay_diff({keys[-1]:True}); '
                 'assert keys[-1] not in s.LOCAL; '
-                'assert s.match_settings({keys[-1]:True},{},"en")==s.match_settings({},{},"en"); '
+                'assert s.match_settings({keys[-1]:True},{},"en")[keys[-1]]; '
                 'assert s.match_settings({},{},"en")[keys[-1]] is False; '
                 'os.environ["TAGTEAM_TAG_RUSH_PLAYTEST"]="1"; '
                 'os.environ["TAGTEAM_TAG_RUSH_ROOT"]="test"; '

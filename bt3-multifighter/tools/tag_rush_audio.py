@@ -22,13 +22,18 @@ import tag_rush_audio_queue as deferred
 BASE, RESET, TICK = 0x06D0C000, 0x06D0C000, 0x06D0C400
 TABLE, STATE, END = 0x06D0CE00, 0x06D0D700, 0x06D0D800
 ROWS, STRIDE, MAGIC = STATE+0x20, 16, 0x54534131
-VARIANTS=('two_ki','two_melee','mixed_ki_lead','mixed_ki_partner','early_goku_piccolo')
+from tag_rush_choreography import VARIANTS
 C=dict(magic=0,manager=4,count=8,played=12)
 R=dict(phase=0,frame=4)
 SOUND=deferred.ENQUEUE
 # Native1CD420 ->2111D0 ->1CAD68 selector2 uses bank0/sound71 for
 # a primary beam's final blast. This is separate from its repeated hit SFX.
 EXPLOSION_SOUND=71
+
+
+def choreography_plan_only():
+    from tag_rush_choreography import PLAN_ONLY
+    return PLAN_ONLY
 
 
 def cue_rows(pack=None):
@@ -40,6 +45,7 @@ def cue_rows(pack=None):
     merged={}
     for variant,name in enumerate(VARIANTS):
         phases=mapping[name]
+        if not phases and name in choreography_plan_only():continue
         if not 1<=len(phases)<=12:raise ValueError('Tag sound phases changed')
         for phase,cues in enumerate(phases):
             # Native charge action55 uses20F428 ->1DA370(bank0,21). The

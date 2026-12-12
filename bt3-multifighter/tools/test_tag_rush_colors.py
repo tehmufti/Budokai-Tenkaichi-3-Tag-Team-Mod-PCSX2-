@@ -104,6 +104,18 @@ class ColorTests(unittest.TestCase):
         c.w(fx.ROWS+fx.R['source_character'],20);c.r[4]=fx.ROWS;run(c,colors.APPLY)
         self.assertEqual(c.read(colors.STORAGE+colors.PALETTE,colors.PACKET_SIZE),first)
 
+    def test_plan_deep_tint_preserves_white_core_luminance_and_gain(self):
+        import tag_plan_engine as engine
+        c=configured();c.w(engine.STATE,engine.MAGIC)
+        c.w(engine.STATE+engine.E['color'],colors.PURPLE[0]|(colors.PURPLE[1]<<8)|(colors.PURPLE[2]<<16))
+        c.write(colors.RECIPES+20,struct.pack('<I',128))
+        c.r[4]=fx.ROWS;run(c,colors.APPLY);self.assertEqual(c.r[2],1)
+        p=colors.STORAGE+colors.PALETTE
+        self.assertEqual(c.read(p+96,4),bytes((180,180,180,50)))
+        self.assertEqual(c.read(p+100,4),bytes((35,35,35,10)))
+        base=(20*180+127)//255
+        self.assertEqual(c.read(p+104,4),bytes((*(base+(200*ch+127)//255 for ch in colors.PURPLE),1)))
+
     def test_unknown_ids_use_gold_and_invalid_rows_cannot_write(self):
         c=configured();c.w(fx.ROWS+fx.R['source_character'],999);c.r[4]=fx.ROWS;run(c,colors.APPLY)
         self.assertEqual(c.read(colors.STORAGE+colors.PALETTE+104,3),bytes((220,161,45)))
@@ -193,3 +205,18 @@ class ColorTests(unittest.TestCase):
         self.assertEqual(colors.MAX_TEXTURES,19)
 
 if __name__=='__main__':unittest.main()
+
+# These tests are about the scenes the game plays without plans (the old phases, the native special pair, the
+# installer's records of them): the module selects that build itself and restores the environment afterwards, so a
+# plain run of the suite (plans active) checks the same thing.
+import os as _plans_os
+from unittest import mock as _plans_mock
+_PLANS_OFF = _plans_mock.patch.dict(_plans_os.environ, {'TAGTEAM_TAG_PLANS': 'none'})
+
+
+def setUpModule():
+    _PLANS_OFF.start()
+
+
+def tearDownModule():
+    _PLANS_OFF.stop()

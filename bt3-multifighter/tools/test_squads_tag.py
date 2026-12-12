@@ -59,9 +59,9 @@ class CoordinatorTests(unittest.TestCase):
         c = machine(targets={0: 1, 2: 1, 4: 1, 6: 1, 8: 1})
         c.w(ACTORS[2]+0x9E4, 0)
         self.assertEqual(rounds(c, [0], 10), [])
-        # the teammate stands but aims elsewhere: still nobody else
+        # the (CPU) teammate stands but its lock-on aims elsewhere: it joins on 0's target; still nobody of another team
         c = machine(targets={0: 1, 2: 3, 4: 1, 6: 1, 8: 1})
-        self.assertEqual(rounds(c, [0], 10), [])
+        self.assertEqual(rounds(c, [0], 10), [(0, 2, 1)])
 
     def test_a_teammate_is_never_the_victim(self):
         c = machine(targets={0: 2, 2: 2})

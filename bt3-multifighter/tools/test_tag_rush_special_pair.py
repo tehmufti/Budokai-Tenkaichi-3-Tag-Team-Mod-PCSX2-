@@ -46,6 +46,18 @@ def special_scene(order=(0,22)):
 
 
 class PairTests(unittest.TestCase):
+    # The native special pair plays only when no plan takes Goku (Early) + Piccolo: these tests select the plans-off
+    # build themselves (PlanPairTests below covers the default build).
+    @classmethod
+    def setUpClass(cls):
+        import os
+        from unittest import mock
+        cls._plans = mock.patch.dict(os.environ, {'TAGTEAM_TAG_PLANS': 'none'}); cls._plans.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._plans.stop()
+
     def test_only_the_exact_early_pair_is_selected_in_either_order(self):
         for order in ((0,22),(22,0)):
             c=special_scene(order)
@@ -177,6 +189,7 @@ class PairTests(unittest.TestCase):
     def test_goku_fall_requires_completed_sacrifice_loss_and_same_hp_bank(self):
         for changed in (None,'variant','sacrifice','finalized','loss','bank','character'):
             c=special_scene();row=scene.ROWS
+            c.w(tag.CONTROL+tag.C['sacrifice_enabled'],1)
             c.w(damage.STATE,damage.MAGIC)
             c.w(damage.STATE+4,c.u(tag.CONTROL+4));c.w(damage.STATE+8,4)
             c.w(damage.STATE+damage.C['sacrifice'],1)
@@ -195,6 +208,74 @@ class PairTests(unittest.TestCase):
             self.assertEqual(c.u(c.actors[0]+2376),217 if changed is None else 11)
         c=special_scene();c.r[4:6]=[scene.ROWS+scene.STRIDE,assets.BEAM_PARTNER]
         run(c,recovery.BEGIN);self.assertEqual(c.r[2],0,'Piccolo must never acquire sacrifice recovery')
+
+    def test_no_self_damage_holder_still_falls_on_both_plans(self):
+        for name in ('early_goku_piccolo_plan','early_goku_piccolo_plan_piccolo_lead'):
+            c=special_scene();row=scene.ROWS;actor=c.actors[0]
+            c.w(tag.CONTROL+tag.C['sacrifice_enabled'],0)
+            c.w(tag.CONTROL+tag.C['variant'],choreography.VARIANTS.index(name))
+            c.w(damage.STATE,damage.MAGIC)
+            for off in (4,8):c.w(damage.STATE+off,c.u(tag.CONTROL+off))
+            c.w(damage.STATE+damage.C['finalized'],1)
+            c.w(damage.STATE+damage.C['sacrifice'],0)
+            c.w(damage.STATE+damage.C['goku_loss'],0)
+            c.w(damage.STATE+damage.C['goku_bank'],0)
+            c.w(c.models[0]+192,c.u(row+scene.R['clip0']))
+            hp=c.u(actor+0x9E4)
+            c.r[4:6]=[row,assets.PLAN]
+            run(c,recovery.BEGIN)
+            self.assertEqual((c.r[2],c.u(actor+2376),c.u(actor+0x1000)),(1,217,4),name)
+            self.assertEqual(c.u(actor+0x9E4),hp)
+            self.assertEqual(c.u(c.actors[2]+2376),11)
+
+    def test_goku_fall_admits_plan_special_beam_variants(self):
+        for name in ('early_goku_piccolo_plan','early_goku_piccolo_plan_piccolo_lead'):
+            variant=choreography.VARIANTS.index(name)
+            c=special_scene();row=scene.ROWS
+            c.w(tag.CONTROL+tag.C['sacrifice_enabled'],1)
+            c.w(damage.STATE,damage.MAGIC)
+            c.w(damage.STATE+4,c.u(tag.CONTROL+4));c.w(damage.STATE+8,4)
+            c.w(damage.STATE+damage.C['sacrifice'],1)
+            c.w(damage.STATE+damage.C['finalized'],1)
+            c.w(damage.STATE+damage.C['goku_loss'],5000)
+            c.w(damage.STATE+damage.C['goku_bank'],0)
+            c.w(c.models[0]+192,c.u(row+scene.R['clip0']))
+            c.w(tag.CONTROL+tag.C['variant'],variant)
+            c.r[4:6]=[row,assets.CUSTOM_FINISHER|assets.OWN_CLASH_POSE|assets.PLAN]
+            run(c,recovery.BEGIN)
+            self.assertEqual(c.r[2],1,name)
+            self.assertEqual(c.u(c.actors[0]+2376),217,name)
+
+
+class PlanPairTests(unittest.TestCase):
+    """The default build (plans active): Goku (Early) 0 + Piccolo (Early) 22 are a plan pair, chosen before the native
+    special pair whichever of them dashed in; the special pair is no longer reached for them."""
+    @classmethod
+    def setUpClass(cls):
+        import os
+        from unittest import mock
+        cls._plans = mock.patch.dict(os.environ); cls._plans.start(); os.environ.pop('TAGTEAM_TAG_PLANS', None)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._plans.stop()
+
+    def select(self, dasher, partner):
+        import tag_plan_engine as engine
+        c = fixture(); c.r[4:6] = [dasher, partner]; run(c, engine.SELECT)
+        return c.r[2]
+
+    def test_goku_and_piccolo_take_the_plan_pair_in_either_order(self):
+        import tag_plan_engine as engine
+        lead = choreography.VARIANTS.index('early_goku_piccolo_plan')
+        piccolo_lead = choreography.VARIANTS.index('early_goku_piccolo_plan_piccolo_lead')
+        self.assertEqual(self.select(0, 22), 0x10000 | lead)                               # Goku dashed in: Goku leads
+        self.assertEqual(self.select(22, 0), 0x10000 | engine.SWAP << 8 | piccolo_lead)  # Piccolo dashed in: rows swap
+        self.assertNotEqual(lead, special.VARIANT); self.assertNotEqual(piccolo_lead, special.VARIANT)
+
+    def test_other_early_pairs_are_not_a_plan_pair(self):
+        for dasher, partner in ((1, 22), (0, 23), (22, 23), (0, 0)):
+            self.assertEqual(self.select(dasher, partner), 0, (dasher, partner))
 
 
 class DiscTests(unittest.TestCase):

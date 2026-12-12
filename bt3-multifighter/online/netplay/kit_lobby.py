@@ -1,7 +1,9 @@
 """The online lobby of kit 2.0: the room, its members and the match the host builds on the spot. The host is
 authoritative: every change is made on the host and sent to every member as a full LOBBY snapshot.
 
-Room:     {id, name, type:'versus', max_members}; 'type' leaves room for other session types (an in-level hub) later.
+Room:     {id, name, type:'versus', max_members, input_delay}; 'type' leaves room for other session types (an in-level
+          hub) later. input_delay (protocol 9): the host's choice for every match of the room, 'auto' (the
+          measured rule of kit_net.pair_delay) or 1..12 updates; delay_hint is the delay it gives right now.
 Members:  member 1 is the host; each guest gets the next id when it joins and keeps it until it leaves. Joining never
           means playing: a new member is a SPECTATOR until it claims a player slot. Names are 'Player N' (the lowest
           free number) unless the member sent its own lobby name; anyone can rename themselves (never the PC's name).
@@ -40,6 +42,16 @@ HOST = 1
 LOCK_WHY = 'the host locked this fighter (it stays a CPU)'
 LOCKED = {}                       # (three or more teams were locked here until the mod could play them)
 TEAM_DEFAULT = 2                  # fighters of a team the host adds
+DELAY_MAX = 12                    # the largest input delay a room can choose (updates of about 33 ms)
+
+
+def delay_choice(value):
+    """A room's input delay choice: 'auto' or a whole number 1..DELAY_MAX (anything else is 'auto')."""
+    if type(value) is int and 1 <= value <= DELAY_MAX:
+        return value
+    if isinstance(value, str) and value.strip().isdigit() and 1 <= int(value) <= DELAY_MAX:
+        return int(value)
+    return 'auto'
 
 
 def member(ident, name, role='guest', lang='en'):
@@ -65,7 +77,7 @@ class Lobby:
         self.rev = 0
         self.phase = 'lobby'
         self.room = room or dict(id=secrets.token_hex(4), name=f'{host_name}\'s room', type='versus',
-                                 max_members=MAX_MEMBERS)
+                                 max_members=MAX_MEMBERS, input_delay='auto')
         self.members = {HOST: member(HOST, host_name, 'host', lang)}
         self.match = default_match(catalog, rng)
         if rules:
@@ -699,6 +711,9 @@ def snapshot_problem(snap):
     for key, kind in (('room', dict), ('locked', dict), ('warm', dict), ('notice', dict), ('vote', dict)):
         if snap.get(key) is not None and not isinstance(snap.get(key), kind):
             return key
+    choice = (snap.get('room') or {}).get('input_delay', 'auto')
+    if choice != 'auto' and (type(choice) is not int or not 1 <= choice <= DELAY_MAX):
+        return 'room.input_delay'
     hint = snap.get('delay_hint')
     if hint is not None and (not isinstance(hint, int) or not 1 <= hint <= 30):
         return 'delay_hint'

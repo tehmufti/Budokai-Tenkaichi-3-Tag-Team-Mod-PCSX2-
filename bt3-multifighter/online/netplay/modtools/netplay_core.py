@@ -705,7 +705,83 @@ HASH_FRAME = 0x50
 assert len(HASH_SAVED) * 8 <= HASH_FRAME and HASH_FRAME % 16 == 0
 
 
-def hash_code():
+# Per-match descriptors are immutable. Emit them once at preparation instead of interpreting
+# one row at a time on every poll. The same words and class order as reference_hash still
+# apply. Actor identities, pointers and active roster rows are always read on this update.
+HASH_PLAN, HASH_PLAN_END = CODE2_END, END - 0x100      # kit_service needs a permanently zero final word
+
+
+def hash_plan(rows):
+    import netplay_state_hash as nh
+    a = Assembler(HASH_PLAN)
+    current_class = None
+    direct_words = 0
+    for index, (kind, cls, address, offset, count, _) in enumerate(rows):
+        if not (0 <= cls < 8 and 0 <= count <= 8191 and 0 <= offset <= 0x7FFF - nh.ROW_BASE):
+            return None
+        if cls != current_class:
+            if current_class is not None:
+                a.sw(2, 18, 16 + 4 * current_class)
+            a.lw(2, 18, 16 + 4 * cls)
+            current_class = cls
+
+        # a0 = base. s3/s6 walk the validated actor list, t7/t6 the five roster rows.
+        skip, loop, roster, chunk = (f'{name}_{index}' for name in ('skip', 'actor', 'row', 'chunk'))
+        if kind == nh.DIRECT:
+            a.li(4, address)
+            direct_words += count
+        elif kind == nh.INDIRECT:
+            a.li(4, address); a.lw(4, 4); _valid(a, 4, skip)
+            if offset:
+                a.addiu(4, 4, offset)
+        elif kind in (nh.ACTORS, nh.ACTOR_ROWS, nh.CURRENT_ROW):
+            a.li(19, ACTOR_COUNT); a.lw(22, 19); a.branch(4, 22, 0, skip)
+            a.label(loop); a.lw(4, 19, ACTOR_LIST - ACTOR_COUNT)
+            if kind == nh.ACTORS:
+                if offset:
+                    a.addiu(4, 4, offset)
+            elif kind == nh.ACTOR_ROWS:
+                a.addiu(15, 4, nh.ROW_BASE + offset); a.addiu(14, 0, nh.ROWS)
+                a.label(roster); a.move(4, 15)
+            else:
+                a.lw(15, 4, 0x994); _sltiu(a, 14, 15, nh.ROWS); a.branch(5, 14, 0, roster)
+                a.addiu(15, 0, nh.ROWS - 1)
+                a.label(roster)
+                # 164 = 128 + 32 + 4
+                _sll(a, 14, 15, 7); _sll(a, 13, 15, 5); _addu(a, 14, 14, 13)
+                _sll(a, 13, 15, 2); _addu(a, 14, 14, 13)
+                _addu(a, 4, 4, 14); a.addiu(4, 4, nh.ROW_BASE + offset)
+        else:
+            return None
+
+        def fold(n):
+            for offset_in_row in range(0, n*4, 4):
+                a.lw(8, 4, offset_in_row); _sll(a, 9, 2, 5); _addu(a, 2, 2, 9); a.r(0x26, 2, 2, 8)
+
+        # Avoid a large code footprint for the meter, state and input banks.
+        if count >= 32:
+            a.addiu(5, 0, count // 16)
+            a.label(chunk); fold(16)
+            a.addiu(5, 5, -1); a.branch(5, 5, 0, chunk); a.words.pop(); a.addiu(4, 4, 64)
+            fold(count % 16)
+        else:
+            fold(count)
+        if kind != nh.DIRECT:
+            a.addiu(21, 21, count)
+        if kind == nh.ACTOR_ROWS:
+            a.addiu(14, 14, -1); a.branch(5, 14, 0, roster); a.words.pop(); a.addiu(15, 15, nh.ROW_BYTES)
+        if kind in (nh.ACTORS, nh.CURRENT_ROW, nh.ACTOR_ROWS):
+            a.addiu(22, 22, -1); a.branch(5, 22, 0, loop); a.words.pop(); a.addiu(19, 19, 4)
+        a.label(skip)
+        if a.pc > HASH_PLAN_END or direct_words > 0x7FFF:
+            return None                       # use the original descriptor walker on an unusual diagnostic table
+    if current_class is not None:
+        a.sw(2, 18, 16 + 4 * current_class)
+    a.addiu(21, 21, direct_words); a.jr()
+    return a.finish() if a.pc <= HASH_PLAN_END else None
+
+
+def hash_code(*, planned=False):
     import fresh_team_combat as core
     import netplay_state_hash as nh
     n = natives()
@@ -739,46 +815,49 @@ def hash_code():
     a.label('list_done')
     a.li(13, ACTOR_COUNT); a.sw(7, 13)
     a.move(21, 0)                                                 # s5 = words hashed
-    a.li(19, TABLE)                                               # s3 = descriptor
-    a.label('desc')
-    a.lw(8, 19); a.branch(4, 8, 0, 'desc_done')
-    _andi(a, 9, 8, 0xFF)                                          # t1 = kind
-    _srl(a, 10, 8, 8); _andi(a, 10, 10, 7); _sll(a, 10, 10, 2)
-    _addu(a, 25, 18, 10); a.addiu(25, 25, 16)                     # t9 = class slot
-    a.lw(2, 25)                                                   # v0 = running class hash
-    a.lw(6, 19, 4); a.lw(7, 19, 8); a.lw(11, 19, 12)              # a2 address, a3 offset, t3 words
-    for kind, label in ((nh.DIRECT, 'k_direct'), (nh.INDIRECT, 'k_indirect'), (nh.ACTORS, 'k_actors'),
-                        (nh.ACTOR_ROWS, 'k_rows'), (nh.CURRENT_ROW, 'k_current')):
-        a.addiu(12, 0, kind); a.branch(4, 9, 12, label)
-    a.jump('store')
-    a.label('k_direct')
-    a.move(4, 6); a.move(5, 11); a.jump('hash', True); _addu(a, 21, 21, 11); a.jump('store')
-    a.label('k_indirect')
-    a.lw(4, 6); _valid(a, 4, 'store'); _addu(a, 4, 4, 7); a.move(5, 11); a.jump('hash', True)
-    _addu(a, 21, 21, 11); a.jump('store')
-    for kind in ('actors', 'rows', 'current'):
-        a.label(f'k_{kind}')
-        a.li(13, ACTOR_COUNT); a.lw(23, 13); a.move(22, 0)        # s6 = listed index, s7 = listed
-        a.label(f'{kind}_loop'); a.branch(4, 22, 23, 'store')
-        _sll(a, 13, 22, 2); a.li(14, ACTOR_LIST); _addu(a, 13, 13, 14); a.lw(4, 13)
-        if kind == 'actors':
-            _addu(a, 4, 4, 7); a.move(5, 11); a.jump('hash', True); _addu(a, 21, 21, 11)
-        elif kind == 'current':
-            # row = min(slot, 4); a0 = actor + ROW_BASE + row*164 + offset (164 = 128 + 32 + 4)
-            a.lw(15, 4, 0x994); _sltiu(a, 14, 15, nh.ROWS); a.branch(5, 14, 0, 'current_row')
-            a.addiu(15, 0, nh.ROWS - 1)
-            a.label('current_row')
-            _sll(a, 14, 15, 7); _sll(a, 13, 15, 5); _addu(a, 14, 14, 13); _sll(a, 13, 15, 2); _addu(a, 14, 14, 13)
-            _addu(a, 4, 4, 14); a.addiu(4, 4, nh.ROW_BASE); _addu(a, 4, 4, 7); a.move(5, 11); a.jump('hash', True)
-            _addu(a, 21, 21, 11)
-        else:
-            a.addiu(15, 4, nh.ROW_BASE); _addu(a, 15, 15, 7); a.addiu(14, 0, nh.ROWS)   # t7 row field, t6 rows left
-            a.label('row_loop')
-            a.move(4, 15); a.move(5, 11); a.jump('hash', True); _addu(a, 21, 21, 11)
-            a.addiu(15, 15, nh.ROW_BYTES); a.addiu(14, 14, -1); a.branch(5, 14, 0, 'row_loop')
-        a.addiu(22, 22, 1); a.jump(f'{kind}_loop')
-    a.label('store')
-    a.sw(2, 25); a.addiu(19, 19, 16); a.jump('desc')
+    if planned:
+        a.call(HASH_PLAN)
+    else:
+        a.li(19, TABLE)                                               # s3 = descriptor
+        a.label('desc')
+        a.lw(8, 19); a.branch(4, 8, 0, 'desc_done')
+        _andi(a, 9, 8, 0xFF)                                          # t1 = kind
+        _srl(a, 10, 8, 8); _andi(a, 10, 10, 7); _sll(a, 10, 10, 2)
+        _addu(a, 25, 18, 10); a.addiu(25, 25, 16)                     # t9 = class slot
+        a.lw(2, 25)                                                   # v0 = running class hash
+        a.lw(6, 19, 4); a.lw(7, 19, 8); a.lw(11, 19, 12)              # a2 address, a3 offset, t3 words
+        for kind, label in ((nh.DIRECT, 'k_direct'), (nh.INDIRECT, 'k_indirect'), (nh.ACTORS, 'k_actors'),
+                            (nh.ACTOR_ROWS, 'k_rows'), (nh.CURRENT_ROW, 'k_current')):
+            a.addiu(12, 0, kind); a.branch(4, 9, 12, label)
+        a.jump('store')
+        a.label('k_direct')
+        a.move(4, 6); a.move(5, 11); a.jump('hash', True); _addu(a, 21, 21, 11); a.jump('store')
+        a.label('k_indirect')
+        a.lw(4, 6); _valid(a, 4, 'store'); _addu(a, 4, 4, 7); a.move(5, 11); a.jump('hash', True)
+        _addu(a, 21, 21, 11); a.jump('store')
+        for kind in ('actors', 'rows', 'current'):
+            a.label(f'k_{kind}')
+            a.li(13, ACTOR_COUNT); a.lw(23, 13); a.move(22, 0)        # s6 = listed index, s7 = listed
+            a.label(f'{kind}_loop'); a.branch(4, 22, 23, 'store')
+            _sll(a, 13, 22, 2); a.li(14, ACTOR_LIST); _addu(a, 13, 13, 14); a.lw(4, 13)
+            if kind == 'actors':
+                _addu(a, 4, 4, 7); a.move(5, 11); a.jump('hash', True); _addu(a, 21, 21, 11)
+            elif kind == 'current':
+                # row = min(slot, 4); a0 = actor + ROW_BASE + row*164 + offset (164 = 128 + 32 + 4)
+                a.lw(15, 4, 0x994); _sltiu(a, 14, 15, nh.ROWS); a.branch(5, 14, 0, 'current_row')
+                a.addiu(15, 0, nh.ROWS - 1)
+                a.label('current_row')
+                _sll(a, 14, 15, 7); _sll(a, 13, 15, 5); _addu(a, 14, 14, 13); _sll(a, 13, 15, 2); _addu(a, 14, 14, 13)
+                _addu(a, 4, 4, 14); a.addiu(4, 4, nh.ROW_BASE); _addu(a, 4, 4, 7); a.move(5, 11); a.jump('hash', True)
+                _addu(a, 21, 21, 11)
+            else:
+                a.addiu(15, 4, nh.ROW_BASE); _addu(a, 15, 15, 7); a.addiu(14, 0, nh.ROWS)   # t7 row field, t6 rows left
+                a.label('row_loop')
+                a.move(4, 15); a.move(5, 11); a.jump('hash', True); _addu(a, 21, 21, 11)
+                a.addiu(15, 15, nh.ROW_BYTES); a.addiu(14, 14, -1); a.branch(5, 14, 0, 'row_loop')
+            a.addiu(22, 22, 1); a.jump(f'{kind}_loop')
+        a.label('store')
+        a.sw(2, 25); a.addiu(19, 19, 16); a.jump('desc')
     a.label('desc_done')
     a.move(2, 0); a.addiu(4, 18, 16); a.addiu(5, 0, 8); a.jump('hash', True)   # combined = hash of the 8 classes
     a.sw(2, 18, 4)
@@ -866,10 +945,12 @@ def w_code(channel=0):
     return code
 
 
-def programs(previous_resolver=None):
+def programs(previous_resolver=None, *, rows=None):
     """[(address, bytes)] of every guest program (the lint and the tests read these). previous_resolver: where
     RESOLVE continues for an actor no slot owns (default: its own trampoline)."""
-    return [(POLL_CODE, poll_code()), (RAW_CODE, raw_code()), (STATUS_CODE, status_code()), (HASH_CODE, hash_code()),
+    plan = hash_plan(table_rows() if rows is None else rows)
+    return ([] if plan is None else [(HASH_PLAN, plan)]) + [
+            (POLL_CODE, poll_code()), (RAW_CODE, raw_code()), (STATUS_CODE, status_code()), (HASH_CODE, hash_code(planned=plan is not None)),
             (w_entry(0), w_code(0)), (w_entry(1), w_code(1)), (MBOX_CODE, mbox_code()), (VSTART_CODE, vstart_code()), (VQ_CODE, vq_code()),
             (PRESENT_CODE, present_code()), (AGREE_CODE, agree_code()), (SCHED_CODE, sched_code()),
             (SEAT_CODE, seat_code()),
@@ -1273,7 +1354,8 @@ def blocks(ram, *, mode=LOCKSTEP, delay=3, local_slot=NO_SLOT, mask=0b11, state=
     import netplay_state_hash as nh
     check_sites(ram)
     n = natives()
-    table = nh.table_bytes(rows=table_rows(profile, extra_rows))
+    rows = table_rows(profile, extra_rows)
+    table = nh.table_bytes(rows=rows)
     if TABLE + len(table) > TABLE_END:
         raise ValueError('hash descriptor table too large')
     previous, extra = (None, [])
@@ -1281,7 +1363,7 @@ def blocks(ram, *, mode=LOCKSTEP, delay=3, local_slot=NO_SLOT, mask=0b11, state=
         previous, extra = resolver_chain(ram)
         if seats is None:
             seats = [s if mask >> s & 1 else None for s in range(SLOTS)]
-    out = programs(previous) + extra + [(TABLE, table),
+    out = programs(previous, rows=rows) + extra + [(TABLE, table),
                         (CONTROL, control(mode, delay, local_slot, mask, state, start_state, after_state, max_stall,
                                           hashing, self_feed, capture_port, enable, end_rule, live_state, gate_enable,
                                           end_state, options, sealed))]

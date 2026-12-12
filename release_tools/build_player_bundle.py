@@ -124,6 +124,8 @@ def payload_files(root=ROOT):
         for name in scenarios:add(project/'missions'/name,prefix+'missions/'+name)
         # Fighter Gauntlet data (gauntlet_data.PATH); the armed run file next to it is written at play time.
         add(project/'gauntlets/gauntlets.json',prefix+'gauntlets/gauntlets.json')
+        # Tag attack plans (tag_plans.FOLDER): the plan player reads tools/tag_plans/<plan>.json at match setup.
+        for path in sorted((project/'tools/tag_plans').glob('*.json')):add(path,prefix+'tools/tag_plans/'+path.name)
         # Only exact historical patch receipts used by guarded upgrades. Never
         # include RAM, logs, saves, generated previews or a native game ELF.
         receipts={'research_opponent_patches.json'}

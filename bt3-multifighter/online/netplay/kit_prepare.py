@@ -433,8 +433,8 @@ class Prepare:
     def copy_python(self, *args, timeout=300):
         env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONHOME', 'TAGTEAM_DISC',
                     'TAGTEAM_ADAPTER', 'REVIEW_TOOLS', 'TAGTEAM_TAG_RUSH_PLAYTEST', 'TAGTEAM_TAG_RUSH_ROOT',
-                    'TAGTEAM_TAG_RUSH_SETTINGS')}
-        env.update(PYTHONUTF8='1', PYTHONIOENCODING='utf-8', PYTHONNOUSERSITE='1',TAGTEAM_ONLINE_PREPARATION='1')
+                    'TAGTEAM_TAG_RUSH_SETTINGS', 'TAG_CHASE_LAB')}
+        env.update(PYTHONUTF8='1', PYTHONIOENCODING='utf-8', PYTHONNOUSERSITE='1',TAGTEAM_ONLINE_PREPARATION='1', TAGTEAM_ONLINE_TAGS='1')
         r = subprocess.run([str(self.python()), '-B', *[str(a) for a in args]], cwd=str(self.dest / 'game'), env=env,
                            capture_output=True, text=True, timeout=timeout, creationflags=kit_win.CREATE_NO_WINDOW)
         return r.returncode, r.stdout, r.stderr
@@ -451,7 +451,8 @@ class Prepare:
         console = self.run.run_dir / 'prepare-play.console.txt'
         env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONHOME', 'REVIEW_TOOLS',
                     'TAGTEAM_TAG_RUSH_PLAYTEST', 'TAGTEAM_TAG_RUSH_ROOT', 'TAGTEAM_TAG_RUSH_SETTINGS')}
-        env['TAGTEAM_ONLINE_PREPARATION']='1'
+        env.update(TAGTEAM_ONLINE_PREPARATION='1', TAGTEAM_ONLINE_TAGS='1')
+        env.pop('TAG_CHASE_LAB', None)
         if self.desktop:
             self.cmd_pid = kit_win.launch(['cmd.exe', '/d', '/c', str(play)], self.dest, console, self.desktop,
                                           env=dict(env, PYTHONUTF8='1', PYTHONIOENCODING='utf-8'))
@@ -482,7 +483,8 @@ class Prepare:
         console = self.run.run_dir / 'prepare-play.console.txt'
         env = {k:v for k,v in os.environ.items() if k not in
                ('PYTHONPATH','PYTHONHOME','TAGTEAM_PINE_SOCKET','TAGTEAM_DISC','TAGTEAM_ADAPTER')}
-        env['TAGTEAM_ONLINE_PREPARATION'] = '1'
+        env.update(TAGTEAM_ONLINE_PREPARATION='1', TAGTEAM_ONLINE_TAGS='1')
+        env.pop('TAG_CHASE_LAB', None)
         with console.open('wb') as stream:
             self.process = subprocess.Popen(['sh',str(self.dest/'Play.sh')],cwd=self.dest,env=env,
                                             stdout=stream,stderr=subprocess.STDOUT,start_new_session=True)
@@ -847,7 +849,19 @@ def online_blocks(ram, actors, spec, problems):
             problems.append(f'the lock-on queue: {error}')
     battle = u(BATTLE)
     if 0x100000 <= battle < 0x7FFFE00:
-        for off in (272, 288):                                                               # the clock unspent
+        import kit_match
+        private_tag_clock = kit_match.team_tags(spec)
+        if private_tag_clock:
+            # The private builder runs uncapped. It prepared this one match without
+            # a time limit. Restore the room's setting and its initial HUD clock
+            # before the checkpoint is verified or sent. Native 217090 uses the
+            # scene index and the elapsed h:m:s:sub words on each running frame.
+            seconds = spec['native']['time']
+            index = kit_spec.scene_time(seconds)
+            word(A(0x331DC8) + 16, (0,), index, 'the private tag preparation timer')
+            word(battle + 276, None, (u(battle + 276) & 0xFFFF0000) | (seconds or 0xFFFF),
+                 'the battle countdown')
+        for off in ((268, 272, 284, 288) if private_tag_clock else (272, 288)):             # both elapsed clocks
             if u(battle + off):
                 blocks.append((battle + off, bytes(4)))
     for name, address in DORMANT:                                                           # (g)

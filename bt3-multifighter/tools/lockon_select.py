@@ -71,7 +71,8 @@ PRESSED = (336, 340)     # the pad record's pressed words (native: edge and auto
 FIELDS = dict(magic=0, manager=4, order=8, stick=12, confirm=16, after_ko=20, marker=24, colour=28,
               steps=32, aims=36, ko=40, masked=44, markers=48, unchanged=52, viewer=56, side=60,
               command_vetoes=64, restored=68, release_unlocks=72, result=76, keys=0x80, aim_result=0xB0,
-              style=0xB4, quad=0xB8, size_h=0xBC, size_r=0xC0)
+              style=0xB4, quad=0xB8, size_h=0xBC, size_r=0xC0,
+              extra=0xC4)   # 1: INPUT2 starts with player_extras.ENTRY (keep target, taunt button)
 ORDERS = {'left_to_right': 0, 'nearest_first': 1, 'selection_order': 2}
 AFTER_KO = {'game_default': 0, 'nearest_to_centre': 1}
 LEGACY = {'lockon_cycle_order': 'selection_order', 'lockon_right_stick': False,
@@ -479,7 +480,7 @@ def emit_command_veto(a, tag='command'):
     a.label(done)
 
 
-def input_code(revive_targets=None):
+def input_code(revive_targets=None, extra=False):
     if revive_targets is None:revive_targets=modes.emitted_capacity()!=modes.LEGACY_TEAM_CAPACITY
 
     """a0 actor, a1 routed held word, a2 physical -> v0 kind (0, 1 next, 2 unlock, 4 aim, 5 after KO).
@@ -497,6 +498,10 @@ def input_code(revive_targets=None):
     a.lw(8, 21, 4); a.lw(9, 28, -22364); a.branch(4, 8, 9, 'owned')
     a.label('legacy'); a.move(4, 16); a.move(5, 17); a.move(6, 18); a.call(TAIL_INPUT); a.jump('return')
     a.label('owned')
+    if extra:
+        # player_extras (keep target, taunt button): only emitted while one of them is on.
+        import player_extras
+        a.move(4, 16); a.move(5, 17); a.move(6, 18); a.call(player_extras.ENTRY)
     emit_row(a, 18, 19, off.ROWS, 5)                      # s3 lock-off row
     emit_row(a, 18, 20)                                   # s4 own row
     # A gap in this human's updates (death, takeover, cancelled captures) resets every latch.
@@ -1177,10 +1182,10 @@ def originals():
     return {off.INPUT: off.input_code()[:8], off.APPLY: off.apply_code()[:8]}
 
 
-def code_parts():
+def code_parts(extra=False):
     import lockoff_target as off
     first = originals()
-    return [(INPUT2, input_code()), (APPLY2, apply_code()), (ORDER, order_code()),
+    return [(INPUT2, input_code(extra=extra)), (APPLY2, apply_code()), (ORDER, order_code()),
             (AIM, aim_code()), (MARKER, marker_code()),
             (SEG, segment_code()), (STRIP, strip_code()), (TRI, triangle_code()),
             (TAIL_INPUT, tail(off.INPUT, first[off.INPUT])), (TAIL_APPLY, tail(off.APPLY, first[off.APPLY])),
@@ -1193,10 +1198,10 @@ def hooks():
     return [(off.INPUT, jump(INPUT2)), (off.APPLY, jump(APPLY2))]
 
 
-def programs():
+def programs(extra=False):
     """Code, the ring's and arrow's data and the entry hooks (settings live in CONTROL, so these bytes never depend on
-    them)."""
-    return code_parts()+hooks()
+    them; extra: INPUT2 also calls player_extras, recorded in CONTROL+extra)."""
+    return code_parts(extra)+hooks()
 
 
 def marker_site():
@@ -1227,8 +1232,9 @@ def wanted(settings):
     lockon_threat's two settings: its wrappers run in front of INPUT2/APPLY2."""
     import lockon_threat
     values = effective(settings)
+    import player_extras
     return bool(values['order'] != ORDERS['selection_order'] or values['stick'] or values['after_ko'] or values['marker']
-                or lockon_threat.wanted(settings))
+                or lockon_threat.wanted(settings) or player_extras.wanted(settings))
 
 
 def installed(ram):
@@ -1243,7 +1249,12 @@ def validate_memory(ram):
     import native_hud_style; ram = native_hud_style.classic_view(ram)   # a native HUD style match reads as classic
     import lockon_threat
     if not installed(ram): raise ValueError('Target selection belongs to another capture')
-    for p, b in programs():
+    extra = struct.unpack_from('<I', ram, CONTROL+FIELDS['extra'])[0]
+    if extra not in (0, 1): raise ValueError('Target selection control changed')
+    if extra:
+        import player_extras
+        player_extras.validate_memory(ram)
+    for p, b in programs(bool(extra)):
         b = lockon_threat.dependency_override(ram, p, b)
         if ram[p:p+len(b)] != b: raise ValueError(f'Target selection executable changed at {p:X}')
     site, before, after = marker_site()
@@ -1318,18 +1329,23 @@ def build_memory(ram, settings=None, source='<prepared>'):
     for hook, original in originals().items():
         if ram[hook:hook+8] != original: raise ValueError(f'Lock-off entry changed at {hook:X}')
     quad_draw = quad_patch(ram) if values['marker'] else None
+    import player_extras
+    extra = player_extras.wanted(options)
+    if extra and any(ram[player_extras.BASE:player_extras.END]): raise ValueError('Player control options reservation occupied')
     control = bytearray(0x100)
     struct.pack_into('<8I', control, 0, MAGIC, manager, values['order'], values['stick'], STICK_CONFIRM,
                      values['after_ko'], values['marker'], COLOUR)
     struct.pack_into('<I', control, FIELDS['side'], SIDE)
     struct.pack_into('<2I', control, FIELDS['style'], values['style'], int(quad_draw is not None))
     struct.pack_into('<12I', control, FIELDS['keys'], *(INVALID,)*12)
+    struct.pack_into('<I', control, FIELDS['extra'], int(extra))
     # The rows, then MARKS (8 bytes per seat) in the same zero block.
-    parts = code_parts()+[(CONTROL, bytes(control)), (ROWS, bytes(STRIDE*modes.ENGINE_ACTORS+8*modes.ENGINE_ACTORS))]
+    parts = code_parts(extra)+[(CONTROL, bytes(control)), (ROWS, bytes(STRIDE*modes.ENGINE_ACTORS+8*modes.ENGINE_ACTORS))]
     ordered = sorted(parts)
     if any(p+len(b) > n for (p, b), (n, _) in zip(ordered, ordered[1:])) or ordered[-1][0]+len(ordered[-1][1]) > END:
         raise ValueError('Target selection code overlaps')
     parts += hooks()
+    if extra: parts += player_extras.pieces(manager, options)
     limitations = ['Allies are not in the cycle; paired moves take their recipient from the target table.',
                    'Spectators keep slot-order camera switching.',
 ]

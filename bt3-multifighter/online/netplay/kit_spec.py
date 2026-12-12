@@ -50,7 +50,7 @@ DEFAULT_NATIVE = dict(time=240, com=2, referee=2, destructible=True)
 SCENE = A(0x331DC8)
 SIDE_STRIDE, MEMBER_STRIDE = 624, 100
 MODE, COUNT = 0xD8080, 0xD8084
-KIT = '2.4.0'
+KIT = '2.6.0'
 
 
 def canonical(spec):

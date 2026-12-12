@@ -4,7 +4,7 @@ The real 16A7D0 emitter owns rendering and its native pool node. Both collision
 and projectile translation are disabled immediately; the director alone applies
 the scheduled attack damage. Endpoints follow posed hand/body bones, not target slots.
 
-Enabled for supported offline matches after the guest bootstrap confirms
+Enabled for supported matches after the guest bootstrap confirms
 private initialization. Never call 14CEB0 under
 an arbitrary live allocator, nor free a descriptor while its emitter exists.
 """
@@ -53,7 +53,9 @@ EXPLOSION = BASE+0xB000
 FINISH_BURST = BASE+0xB800
 WHITE_DRAW, WHITE_ALPHA = BASE+0x1000, BASE+0x1F00
 WHITE_MAGIC = 0x54465731
-W = dict(magic=32,manager=36,count=40,request=44,start=48,descriptor=52,burst=56)
+# color/table/ticks: a plan's flash (tag_plan_engine) brings its own GS color and per-tick alpha table;
+# table 0 = the built-in white finish below.
+W = dict(magic=32,manager=36,count=40,request=44,start=48,descriptor=52,burst=56,color=60,table=64,ticks=68)
 WHITE_TICKS = (3*ACTOR_HZ+4)//5
 WHITE_RISE = max(2,(ACTOR_HZ+7)//8)
 WHITE_PEAK = 32  # PS2 alpha128 is opaque: a gentle25% white, once.
@@ -119,7 +121,7 @@ def white_start_code():
     for off,key in ((W['manager'],'manager'),(W['count'],'count'),(W['request'],'start_requests')):
         a.lw(8,16,off);a.lw(9,18,tag.C[key]);a.branch(5,8,9,'publish')
     a.lw(8,16,W['descriptor']);a.branch(4,8,19,'yes')
-    a.label('publish');a.sw(0,16,W['magic']);a.sw(0,16,W['burst'])
+    a.label('publish');a.sw(0,16,W['magic']);a.sw(0,16,W['burst']);a.sw(0,16,W['table'])
     for off,key in ((W['manager'],'manager'),(W['count'],'count'),(W['request'],'start_requests')):
         a.lw(8,18,tag.C[key]);a.sw(8,16,off)
     a.sw(19,16,W['descriptor']);white_clock(a,20,17);a.sw(20,16,W['start'])
@@ -167,6 +169,12 @@ def white_draw_code():
     a.addiu(20,20,-paired_flash_delay(6));a.jump('white_elapsed')
     a.label('blue_delay');a.addiu(20,20,-paired_flash_delay(5))
     a.label('white_elapsed')
+    # A plan's flash: its own curve (one alpha per tick) and color.
+    a.lw(9,16,W['table']);a.branch(4,9,0,'white_builtin')
+    full.pointer(a,9,4,'done',temp=8,test=10)
+    a.lw(8,16,W['ticks']);a.r(0x2B,8,20,8);a.branch(4,8,0,'done')
+    a.r(0x21,8,9,20);a.i(36,20,8,0);a.branch(4,20,0,'done');a.jump('white_opacity')
+    a.label('white_builtin')
     a.i(11,8,20,WHITE_TICKS);a.branch(4,8,0,'done')
     a.li(8,WHITE_ALPHA);a.r(0x21,8,8,20);a.i(36,20,8,0);a.branch(4,20,0,'done')
     a.addiu(8,22,-5);a.i(11,8,8,2);a.branch(4,8,0,'white_opacity');a.r(0,20,0,20,2)
@@ -191,7 +199,10 @@ def white_draw_code():
     a.lw(19,21,20);a.jump('subject')
     a.label('next_view');a.addiu(21,21,hud.VIEW_STRIDE);a.addiu(22,22,1)
     a.li(8,hud.MAX_VIEWS);a.branch(5,22,8,'view');a.jump('done')
-    a.label('subject');full.pointer(a,19,4,'done');a.lw(4,19);a.call(camera.QUERY)
+    a.label('subject');full.pointer(a,19,4,'done');a.lw(4,19)
+    import tag_rush_bootstrap as boot
+    boot.emit_viewer(a, 4)
+    a.call(camera.QUERY)
     a.li(8,camera.CAMERA);a.branch(5,2,8,'done')
     a.lw(9,8,812);a.li(10,1);a.branch(5,9,10,'done')
     finite(a,17,(0,4,8,16,20,24,32,36,40),'done');a.li(8,camera.CAMERA)
@@ -206,7 +217,9 @@ def white_draw_code():
     a.r(0x2B,9,6,4);a.branch(5,9,0,'done');a.r(0x2B,9,7,5);a.branch(5,9,0,'done')
     a.addiu(4,4,1792);a.addiu(6,6,1793);a.addiu(5,5,Y_ORIGIN);a.addiu(7,7,Y_ORIGIN+1)
     for reg in (4,5,6,7):a.r(0,reg,0,reg,4)
-    a.r(0,8,0,20,24);a.li(9,0x00FFFFFF);a.r(0x25,8,8,9);a.call(bars.RECT)
+    a.r(0,8,0,20,24);a.li(9,0x00FFFFFF);a.lw(10,16,W['table']);a.branch(4,10,0,'white_color')
+    a.lw(9,16,W['color']);a.li(10,0x00FFFFFF);a.r(0x24,9,9,10)
+    a.label('white_color');a.r(0x25,8,8,9);a.call(bars.RECT)
     a.label('done');tag.restore(a);a.jr();data=a.finish()
     assert WHITE_DRAW+len(data)<=WHITE_ALPHA;return data
 
@@ -284,7 +297,9 @@ def geometry_code():
     a.lw(17,16,R['source_model']);a.lw(18,16,R['target_model'])
     a.lw(19,16,R['source_bone']);a.li(8,31);a.branch(4,19,8,'hand');a.li(8,45);a.branch(4,19,8,'hand')
     a.li(8,54);a.branch(4,19,8,'hand');a.li(8,52);a.branch(5,19,8,'no')
-    a.li(8,tag.CONTROL);a.lw(8,8,tag.C['variant']);a.addiu(8,8,-5);a.i(11,8,8,2);a.branch(4,8,0,'no')
+    a.li(8,tag.CONTROL);a.lw(8,8,tag.C['variant']);a.addiu(8,8,-5);a.i(11,8,8,2);a.branch(5,8,0,'hand')
+    import tag_plan_engine as engine
+    a.move(4,16);a.call(engine.MUZZLEBONE);a.branch(4,2,0,'no')
     a.label('hand');a.r(0,8,0,19,2);a.r(0x21,8,17,8);a.lw(10,8,3436);full.pointer(a,10,80,'no')
     bounded_point(a,10,(64,68,72),'no')
     a.lw(10,18,3436+4*17);full.pointer(a,10,80,'no');bounded_point(a,10,(64,68,72),'no')
@@ -294,6 +309,9 @@ def geometry_code():
     a.lw(4,17,16);a.move(5,19);a.addiu(6,29,source);a.call(BONE)
     a.lw(4,18,16);a.li(5,17);a.addiu(6,29,target);a.call(BONE)
     bounded_point(a,29,(source,source+4,source+8,target,target+4,target+8),'no')
+    # A plan's beam aim: its muzzle bone, and the tip travelling toward its target.
+    import tag_plan_engine as engine
+    a.move(4,16);a.addiu(5,29,source);a.addiu(6,29,target);a.call(engine.BEAMGEO)
     fp.fconst(a,3,0.0)
     for off in (0,4,8):
         a.i(49,0,29,target+off);a.i(49,1,29,source+off);fp.fop(a,1,0,0,1)
@@ -352,7 +370,7 @@ def publish_firing_scale(a,row,body,label,force=False):
         a.lw(8,row,R['ignited']);a.branch(4,8,0,label+'_done')
     a.move(4,body);a.call(BALL_GROW);a.jump(label+'_done')
     a.label(label+'_sbc')
-    a.lw(8,row,R['flavor']);a.li(9,1);a.branch(5,8,9,label+'_done')
+    a.lw(8,row,R['flavor']);a.li(9,1);a.branch(5,8,9,label+'_plan')
     if not force:
         a.lw(8,row,R['ignited']);a.branch(4,8,0,label+'_done')
     fp.fconst(a,0,0.)
@@ -367,7 +385,13 @@ def publish_firing_scale(a,row,body,label,force=False):
     a.label(label+'_minimum');fp.fconst(a,1,SBC_MAX_SCALE);fp.fop(a,0x34,0,1,0)
     a.branch(17,8,0,label+'_publish');fp.fop(a,6,0,1)
     a.label(label+'_publish');a.i(57,0,body,1420)
-    a.label(label+'_done')
+    a.jump(label+'_done')
+    # An ordinary private beam: while a plan plays, its width follows the plan's beam scale.
+    import tag_plan_engine as engine
+    a.label(label+'_plan');engine.emit_beam_scale(a,row,body,label+'_done',force=force)
+
+
+PAIRED_PLAN_SCALE = .85
 
 
 def ball_grow_code():
@@ -375,10 +399,15 @@ def ball_grow_code():
     import tag_rush_blue_native as blue
     import tag_rush_galick_pair as galick
     import tag_rush_scene as scene
+    import tag_plan_engine as engine
     a=Assembler(BALL_GROW)
     fp.fconst(a,0,1.)
     a.li(8,tag.CONTROL);a.lw(9,8,tag.C['variant']);a.li(10,5)
-    a.branch(4,9,10,'blue');a.li(10,6);a.branch(5,9,10,'publish')
+    a.branch(4,9,10,'paired');a.li(10,6);a.branch(5,9,10,'publish')
+    a.label('paired')
+    a.li(8,engine.STATE);a.lw(8,8);a.li(10,engine.MAGIC);a.branch(5,8,10,'native_grow')
+    fp.fconst(a,0,PAIRED_PLAN_SCALE);a.jump('publish')
+    a.label('native_grow');a.li(10,5);a.branch(4,9,10,'blue')
     a.li(12,blue.INTRO+4);a.li(13,galick.FRAMES[4]-galick.BEAM_GROW_FRAMES);a.jump('phase')
     a.label('blue');a.li(12,blue.INTRO+5);a.li(13,blue.BURST_FRAME-galick.BEAM_GROW_FRAMES)
     a.label('phase')
@@ -504,16 +533,15 @@ def spawn_code(color=False,charging=False,special=False):
     a.label('source_ready')
     a.li(8,tag.CONTROL);a.lw(8,8,tag.C['variant']);a.addiu(8,8,-5);a.i(11,8,8,2)
     a.branch(4,8,0,'ordinary_source');a.li(19,52);a.label('ordinary_source')
+    import tag_plan_engine as engine
+    a.move(4,16);a.call(engine.MUZZLEBONE);a.branch(4,2,0,'plan_source');a.move(19,2);a.label('plan_source')
     a.sw(19,16,R['source_bone'])
     if special:
         import tag_rush_special_beam as sbc
-        # Early/End Piccolo fire the game's own Special Beam Cannon object
-        # (family0, his slot4 record/descriptor). It owns charge, fingers,
-        # drill core and spiral; this row keeps no private emitter. If it
-        # cannot start, the ordinary private recipe below is used instead.
-        a.lw(8,16,R['source_character']);a.li(9,22);a.branch(4,8,9,'native_sbc')
-        a.li(9,23);a.branch(5,8,9,'scoped_select')
-        a.label('native_sbc');a.move(4,16);a.li(5,int(charging));a.call(sbc.NATIVE_SPAWN)
+        # Reviewed own-slot fighters fire their own game-native family0 beam
+        # object (RECORD_OF(model_id, slot)). If unavailable or unreviewed,
+        # the ordinary private recipe below is used instead.
+        a.move(4,16);a.li(5,int(charging));a.call(sbc.NATIVE_SPAWN)
         a.branch(4,2,0,'scoped_select')
         a.li(8,1);a.sw(8,16,R['native']);a.sw(0,16,R['flavor']);a.jump('native_started')
         a.label('scoped_select')
@@ -648,7 +676,11 @@ def fire_bind_code():
     a.li(8,tag.CONTROL);a.lw(8,8,tag.C['variant']);a.addiu(8,8,-5);a.i(11,8,8,2)
     a.branch(4,8,0,'ordinary_fire_hand');a.li(19,52);a.jump('fire_hand_ready')
     a.label('ordinary_fire_hand')
-    a.move(4,16);a.call(SELECT_SOURCE);a.branch(4,2,0,'no');a.move(19,2);a.sw(19,16,R['source_bone'])
+    # A plan beam with a hand muzzle: bone 52, which the plan player keeps on the muzzle point.
+    import tag_plan_engine as engine
+    a.move(4,16);a.call(engine.MUZZLEBONE);a.branch(5,2,0,'fire_plan_bone')
+    a.move(4,16);a.call(SELECT_SOURCE);a.branch(4,2,0,'no')
+    a.label('fire_plan_bone');a.move(19,2);a.sw(19,16,R['source_bone'])
     a.label('fire_hand_ready')
     for phase in (0,1):
         a.addiu(4,17,64);a.li(5,phase);a.move(6,19);a.move(7,0);a.call(A(0x1517A0))
@@ -805,14 +837,22 @@ def impact_code(explosion=False,*,finishing=False):
         a.li(8,2);a.branch(5,16,8,'no');a.li(8,17);a.branch(5,17,8,'no')
     a.li(8,A(0x333700));a.lw(8,8);a.branch(5,8,0,'no')
     camera.emit_active(a,'no');a.i(11,9,16,3);a.branch(4,9,0,'no')
-    a.i(11,9,17,32);a.branch(4,9,0,'no')
+    # Native cues name bones below 32; a plan's hit may name any authored bone (the left palm is 45).
+    a.i(11,9,17,59);a.branch(4,9,0,'no')
     a.li(8,scene.STATE);a.lw(9,8);a.li(10,scene.SCENE_MAGIC);a.branch(5,9,10,'no')
     a.lw(9,8,scene.S['retiring']);a.branch(5,9,0,'no')
     a.label('impact_actor');a.r(0,8,0,16,9);a.li(9,scene.ROWS);a.r(0x21,21,8,9)
     a.lw(10,21,scene.R['index']);a.li(8,tag.CONTROL);a.lw(9,8,tag.C['count'])
     a.r(0x2B,9,10,9);a.branch(4,9,0,'no')
     a.lw(10,21,scene.R['model_id']);a.i(11,9,10,12);a.branch(4,9,0,'no')
-    scene.identity(a,21,'no','impact');a.lw(9,23,8);a.li(10,1);a.branch(5,9,10,'no')
+    scene.identity(a,21,'no','impact')
+    if not finishing:
+        import tag_plan_engine as engine
+        a.branch(5,16,0,'impact_own');a.li(8,engine.STATE);a.lw(9,8,engine.E['magic']);a.li(10,engine.MAGIC)
+        a.branch(5,9,10,'impact_own');a.lw(9,8,engine.E['fus_on']);a.branch(4,9,0,'impact_own')
+        a.lw(23,8,engine.E['fus_obj']);full.pointer(a,23,0x1700,'no')
+        a.label('impact_own')
+    a.lw(9,23,8);a.li(10,1);a.branch(5,9,10,'no')
     a.r(0,8,0,17,2);a.r(0x21,8,23,8);a.lw(10,8,3436)
     # Some valid tail-less outfits omit the complete4..7 dummy branch.
     # The native opening's first spark names lead bone5. If that exact

@@ -381,6 +381,23 @@ class WorkerTests(unittest.TestCase):
         p.write_u32(worker.runner.BG_CONTROL,worker.runner.BG_MAGIC)
         return p,w,actor,model
 
+    def test_rumble_reserves_the_loader_for_the_remaining_entrants(self):
+        import rumble_runtime as rr
+        import gauntlet_reload as gr
+        p, _, _, _ = self.costume_waiting()
+        w = gr.GauntletWorker()
+        self.assertIsNotNone(w._new_candidate(p.ram))
+        p.write_u32(rr.RC, rr.MAGIC)
+        p.write_u32(gr.runtime.CONTROL, gr.runtime.MAGIC)
+        p.write_u32(rr.RC + rr.R['count'], 30)
+        for i in range(30):
+            state = rr.ENTRANTS + i * rr.ENTRANT_STRIDE + rr.E['state']
+            p.write_u32(state, rr.IN if i < 29 else rr.QUEUED)
+        self.assertIsNone(w._new_candidate(p.ram))
+        self.assertIsNotNone(worker.candidate(p.ram))
+        p.write_u32(state, rr.READY)
+        self.assertIsNotNone(w._new_candidate(p.ram))
+
     def test_a_waiting_costume_loads_unheld_and_commits_at_the_native_ack(self):
         p,w,actor,model=self.costume_waiting();character=p.read_u32(model+12);a,b,_=self.builders(p)
         job=worker.candidate(p.ram)

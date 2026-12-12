@@ -362,11 +362,13 @@ class Emulator:
         """keypad.KeyPlayer interface (test bots): key = 'p1:cross'."""
         kit_win.post_key(self.pid, PAD1_KEYS[key.split(':')[1]], down, self.desktop)
 
+    window_size = None           # (width, height) chosen in the lobby's Advanced (kit_controller.window_size)
+
     def place(self):
         if self.desktop:
             return None
         try:
-            return kit_win.place_window(self.pid)
+            return kit_win.place_window(self.pid, size=self.window_size)
         except Exception:  # noqa: BLE001 - cosmetic
             return None
 

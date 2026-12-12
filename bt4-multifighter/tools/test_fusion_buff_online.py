@@ -50,7 +50,7 @@ class FusionOnlineSettingsTests(unittest.TestCase):
         for services in ({},{'fusion_timer':True,'body_change':True,'cpu_transform':True}):
             built=online.match_settings(delta,services,'es')
             for key,value in host.items():self.assertEqual(built[key],value)
-            self.assertFalse(built['tag_team_rush_enabled'])
+            self.assertTrue(built['tag_team_rush_enabled'])
         self.assertEqual(online.gameplay_expand(delta),online.normalised_gameplay(delta))
 
     def test_invalid_multiplier_is_rejected_before_match_preparation(self):

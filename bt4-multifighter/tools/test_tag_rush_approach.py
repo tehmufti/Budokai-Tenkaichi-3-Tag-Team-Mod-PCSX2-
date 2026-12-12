@@ -23,6 +23,7 @@ def machine():
     c.write(tag.ELIGIBLE,tag.eligible_code());c.write(safety.PREFLIGHT,safety.preflight_code())
     c.write(tag.VICTIM_ELIGIBLE,tag.eligible_code(tag.VICTIM_ELIGIBLE,victim=True))
     c.write(safety.VICTIM_PREFLIGHT,safety.preflight_code(safety.VICTIM_PREFLIGHT,victim=True))
+    c.write(safety.HIT_SOURCE,safety.hit_source_code())
     del c.callbacks[safety.PREFLIGHT]
     c.callbacks.pop(safety.VICTIM_PREFLIGHT,None)
     for index,(actor,model) in enumerate(zip(c.actors,c.models)):

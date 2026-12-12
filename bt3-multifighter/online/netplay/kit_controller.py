@@ -55,6 +55,31 @@ from kit_codes import KitError
 DEFAULT_PORT = 47400
 DEFAULT_PINE = 28460
 RENDERERS = {'auto': -1, 'd3d11': 3, 'opengl': 12, 'software': 13, 'vulkan': 14, 'd3d12': 15}
+# Per PC, like the renderer (kit_ident allows every GS option to differ): the internal resolution (PCSX2's
+# upscale_multiplier; 'default' leaves the online PCSX2's own setting) and the game window's size ('default': most of
+# the screen at 4:3, kit_win.place_window). Both apply when this PC's PCSX2 starts next.
+RESOLUTIONS, WINDOW_SIZES = kit_text.RESOLUTIONS, kit_text.WINDOW_SIZES
+
+
+def window_size(cfg):
+    """(width, height) of the chosen window size, or None for the automatic size."""
+    value = (cfg or {}).get('window_size')
+    if value not in WINDOW_SIZES or value == 'default':
+        return None
+    width, height = value.split('x')
+    return int(width), int(height)
+
+
+def display_extra(cfg):
+    """The PCSX2.ini keys of this PC's display choices (kit_emu.make_ini `extra`)."""
+    extra = []
+    renderer = (cfg or {}).get('renderer') or 'default'
+    if renderer != 'default' and renderer in RENDERERS:
+        extra.append(('EmuCore/GS', 'Renderer', str(RENDERERS[renderer])))
+    resolution = (cfg or {}).get('resolution') or 'default'
+    if resolution != 'default' and resolution in RESOLUTIONS:
+        extra.append(('EmuCore/GS', 'upscale_multiplier', resolution))
+    return extra
 PING_LOBBY, PING_FIGHT = 5.0, 2.0
 SILENCE = 30.0
 LOOP_GAP = 5.0                       # a loop pass that took longer: the silence clocks are stale, not the members
@@ -69,7 +94,7 @@ REJOIN_TRIES, REJOIN_EVERY = 4, 4.0  # a guest whose connection dropped joins ag
 REJOIN_KEEP = 180.0                 # host: seconds a member that left can still get its name and fighter back
 SERIALS = {'SLUS_216.78': None, 'SLES_549.45': 'europe', 'SLPS_258.15': 'japan', 'SLPS_258.16': 'japan'}
 SETTINGS_FILE = 'settings.json'
-SETTINGS_KEYS = ('lang', 'port', 'delay', 'renderer', 'pad', 'keyboard_bindings', 'fullscreen', 'host_address', 'audio', 'room_name', 'listed', 'directory', 'drop_load_failures')
+SETTINGS_KEYS = ('lang', 'port', 'delay', 'renderer', 'pad', 'keyboard_bindings', 'fullscreen', 'host_address', 'audio', 'room_name', 'listed', 'directory', 'drop_load_failures', 'resolution', 'window_size', 'room_delay')
 # The frame-scheduled host services this kit runs online (kit_services). Not Body Change: its disc IO stage is built by
 # extra_reload_service (not the preload builder kit_service makes W1-gated), so its read would finish at a different
 # frame on every PC. Not timed fusion: its audio wait is IOP-timed.
@@ -186,7 +211,12 @@ class Controller(kit_hub.HubMixin, kit_transfer.TransferMixin, kit_prebuild.Preb
             try:cfg['keyboard_bindings']=keyboard_bindings.validate(cfg['keyboard_bindings'],online=True)
             except ValueError:cfg.pop('keyboard_bindings',None)
         cfg.setdefault('renderer', 'default')
+        if cfg.get('resolution') not in RESOLUTIONS:
+            cfg['resolution'] = 'default'
+        if cfg.get('window_size') not in WINDOW_SIZES:
+            cfg['window_size'] = 'default'
         cfg['drop_load_failures'] = cfg.get('drop_load_failures') is True
+        cfg['room_delay'] = kit_lobby.delay_choice(cfg.get('room_delay'))   # F7: the host's room input delay
         if not cfg.get('lang'):
             cfg['lang'] = self.detect_lang()
         return cfg
@@ -271,7 +301,9 @@ class Controller(kit_hub.HubMixin, kit_transfer.TransferMixin, kit_prebuild.Preb
                     run_dir=str(self.run_dir) if self.run_dir else None, test=bool(self.args.test_hooks),
                     advanced=dict(port=self.cfg.get('port'), delay=self.cfg.get('delay'),
                                   renderer=self.cfg.get('renderer'), pad=self.cfg.get('pad'),
-                                  fullscreen=bool(self.cfg.get('fullscreen'))),
+                                  fullscreen=bool(self.cfg.get('fullscreen')),
+                                  resolution=self.cfg.get('resolution') or 'default',
+                                  window_size=self.cfg.get('window_size') or 'default'),
                     chat_count=len(self.chat), chat_last=(self.chat[-1] if self.chat else None),
                     prep=self.prep.status() if self.prep else None, match=self.match_view(),
                     peek=getattr(self, 'test_peek_last', None) if self.args.test_hooks else None)
@@ -443,6 +475,9 @@ class Controller(kit_hub.HubMixin, kit_transfer.TransferMixin, kit_prebuild.Preb
             try:c['keyboard_bindings']=keyboard_bindings.validate(c['keyboard_bindings'],online=True)
             except ValueError as error:
                 self.fail(KitError('TTM-NET-17',what=str(error)));return
+        for key, allowed in (('resolution', RESOLUTIONS), ('window_size', WINDOW_SIZES)):
+            if key in c and c[key] not in allowed:
+                self.fail(KitError('TTM-NET-17', what=f'Choose one of the listed values for {key}.'));return
         if 'pad' in c and not re.fullmatch(r'(?:keyboard|SDL-[0-9]{1,2})',str(c['pad'])):
             self.fail(KitError('TTM-NET-17',what='Choose Keyboard or an SDL controller.'));return
         changed=any(key in c and c[key]!=self.cfg.get(key) for key in ('pad','keyboard_bindings'))
@@ -457,6 +492,8 @@ class Controller(kit_hub.HubMixin, kit_transfer.TransferMixin, kit_prebuild.Preb
                 self.cfg[key] = c[key]
         if c.get('lang') in ('en', 'es'):
             self.lang = c['lang']
+        if self.emulator is not None:
+            self.emulator.window_size = window_size(self.cfg)      # the next placement of the game window
         if c.get('disc_check') in ('full', 'quick'):         # the error window's "Compare game files only"
             self.args.disc_check = c['disc_check']
         if 'name' in c:
@@ -655,10 +692,10 @@ class Controller(kit_hub.HubMixin, kit_transfer.TransferMixin, kit_prebuild.Preb
             else:
                 kit_ident.require_tested(build)
             pad = self.cfg.get('pad') or 'SDL-0'
-            extra = []
-            renderer = self.cfg.get('renderer') or 'default'
-            if renderer != 'default' and renderer in RENDERERS:
-                extra.append(('EmuCore/GS', 'Renderer', str(RENDERERS[renderer])))
+            extra = display_extra(self.cfg)
+            if a.hidden:                                 # test mode: the keyboard only, no controller is opened
+                extra = list(extra) + [('InputSources', name, 'false') for name in ('SDL', 'XInput', 'DInput',
+                                                                                      'Mouse')]
             ini = em.setup(bios=bios, pad1='keyboard' if a.hidden else pad,
                            null_audio=a.hidden or self.cfg.get('audio') == 'null', extra=extra,
                            keyboard_bindings=None if a.hidden else self.cfg.get('keyboard_bindings'))
@@ -667,6 +704,7 @@ class Controller(kit_hub.HubMixin, kit_transfer.TransferMixin, kit_prebuild.Preb
             em.run_dir = self.run_dir
             build = em.build_identity()
             ini = em.ini_text
+        em.window_size = window_size(self.cfg)
         self.check('pcsx2', True, kit_ident.describe_build(build))
         self.check('settings', True, None)
         identity = kit_ident.local_identity(disc=disc, bios=bios_id, ini_text=ini, pcsx2=build,
@@ -826,6 +864,7 @@ class Controller(kit_hub.HubMixin, kit_transfer.TransferMixin, kit_prebuild.Preb
         name = self.profile.get('name') or 'Player 1'
         self.lobby = kit_lobby.Lobby(host_name=name, catalog=view, rules=self.profile.get('rules'), lang=self.lang)
         self.lobby.room['drop_load_failures'] = self.cfg.get('drop_load_failures') is True
+        self.lobby.room['input_delay'] = kit_lobby.delay_choice(self.cfg.get('room_delay'))
         try:
             self.listen()                                # first: without a room nothing else may start
         except KitError as error:
@@ -1070,7 +1109,8 @@ class Controller(kit_hub.HubMixin, kit_transfer.TransferMixin, kit_prebuild.Preb
             raise KitError('TTM-NET-10', address=f'{ip}:{port}', error=why, port=port) from None
         sock.settimeout(None)
         ch = kit_net.Channel(sock, f'{ip}:{port}')
-        udp = kit_net.PeerSocket(('0.0.0.0', 0), peer=(ip, port), allowed_ip=ip, impairment=self.impairment())
+        udp = kit_net.PeerSocket((getattr(self.args, 'bind', None) or '0.0.0.0', 0), peer=(ip, port), allowed_ip=ip,
+                                 impairment=self.impairment())
         try:
             return self.guest_handshake(ch, udp)
         except BaseException:
@@ -1496,6 +1536,11 @@ class Controller(kit_hub.HubMixin, kit_transfer.TransferMixin, kit_prebuild.Preb
         """Host: the LOBBY snapshot to every guest and the UI."""
         if self.role != 'host' or not self.lobby:
             return
+        if self.lobby.phase == 'lobby':
+            try:                                         # F7: the delay a Start would use now, for every member
+                self.lobby.delay_hint = self.match_delay()
+            except Exception:  # noqa: BLE001 - a hint only
+                self.lobby.delay_hint = None
         snap = self.lobby.snapshot()
         self.send(type='LOBBY', **snap)
         self.dirty = True
@@ -1639,6 +1684,27 @@ class Controller(kit_hub.HubMixin, kit_transfer.TransferMixin, kit_prebuild.Preb
         self.lobby.room['drop_load_failures'] = c['drop']
         self.save_settings()
         self.lobby.bump()
+        self.broadcast()
+
+    def cmd_input_delay(self, c):
+        """Host only (F7): the room's input delay, 'auto' or 1..12 updates. Saved as this PC's next room's choice; every
+        Ready is cleared (the delay changes how a fight plays) with a notice naming it."""
+        if not self.host_edit():
+            return
+        value = c.get('value')
+        choice = kit_lobby.delay_choice(value)
+        if choice == 'auto' and value != 'auto':
+            self.lobby.bump(dict(code='TTM-NET-17', key='notice.invalid_rule',
+                                 args=dict(what=f'input delay {value!r}: auto or 1 to {MAX_DELAY}')))
+            self.broadcast()
+            return
+        if self.lobby.room.get('input_delay', 'auto') == choice:
+            return
+        self.cfg['room_delay'] = choice
+        self.lobby.room['input_delay'] = choice
+        self.save_settings()
+        self.lobby.clear_ready()
+        self.lobby.bump(dict(code=None, key='notice.rule_changed', args=dict(rule='room.delay', value=choice)))
         self.broadcast()
 
     def keep_rules(self):

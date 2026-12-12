@@ -25,7 +25,7 @@ import kit_paths
 from kit_codes import KitError
 
 AFS1 = '/DATA/PZS3US1.AFS;1'
-SCHEMA, VERSION = 'ttm-online-catalog', 3
+SCHEMA, VERSION = 'ttm-online-catalog', 4        # 4: stage pictures read from every reviewed disc (C2f)
 FAMILY, DISC = 'bt3', 'bt3-usa'
 COUNT = 161
 
@@ -254,6 +254,31 @@ def _build_usa(iso_path, out_root=None):
 
 
 
+def stage_pictures(disc, adapter):
+    """[(stage id -> 64x64 picture texture bytes)], [ids the map select does not offer] of a non-USA disc.
+
+    The map select's pictures sit in the package just before the UI text (BT3 USA: file 449, part 45, index = stage
+    id, the table _build_usa reads; BT4 B14 REV2: 99 pictures; BT3 Europe: the USA pictures). A picture the table
+    holds three or more times is the 'no stage' tile (BT4: 32 ids); those ids are left out of the picker. A table
+    that is missing or shorter than the stage count gives ({}, set()): blank pictures as before."""
+    from collections import Counter
+    from iso_compatibility.disc import package as ranges
+    try:
+        raw = disc.read(adapter.ui_text_file - 2)
+        outer = [raw[a:b] for a, b in ranges(raw)]
+        menu = unpack_bpe(outer[1])
+        inner = [menu[a:b] for a, b in ranges(menu)]
+        thumbs = package(inner[45])
+    except (OSError, ValueError, IndexError, struct.error, KeyError) as error:
+        print(f'(stage pictures not read: {error})', flush=True)
+        return {}, set()
+    if len(thumbs) < adapter.stage_count:
+        return {}, set()
+    seen = Counter(thumbs[:adapter.stage_count])
+    hidden = {sid for sid in range(adapter.stage_count) if seen[thumbs[sid]] >= 3}
+    return {sid: thumbs[sid] for sid in range(adapter.stage_count) if sid not in hidden}, hidden
+
+
 def build(iso_path, out_root=None):
     """Read roster, costumes, portraits and stages from the selected reviewed disc."""
     if kit_paths.ADAPTER == 'bt3-usa':
@@ -301,11 +326,19 @@ def build(iso_path, out_root=None):
             # Stage identifiers/resources are verified above. Never reuse USA thumbnails for expanded BT4 IDs.
             stage_data = data_file('stages.json')
             original_stages = {s['id']: s['name'] for s in stage_data['stages']}
+            pictures, hidden = stage_pictures(disc, adapter)
             stages = []
             for sid in range(adapter.stage_count):
-                (out / 'stages' / f'{sid:02d}.png').write_bytes(blank)
+                picture = blank
+                if sid in pictures:
+                    try:
+                        picture = png(64, 64, texture64(pictures[sid]))
+                    except (ValueError, IndexError, struct.error):
+                        picture = blank
+                (out / 'stages' / f'{sid:02d}.png').write_bytes(picture)
                 name = original_stages.get(sid, f'Stage {sid + 1}') if adapter.kind == 'bt3-afs' else f'Stage {sid + 1}'
-                stages.append(dict(id=sid, name=name, thumb=f'stages/{sid:02d}.png', grid=None, tested=False))
+                stages.append(dict(id=sid, name=name, thumb=f'stages/{sid:02d}.png', grid=None, tested=False,
+                                   menu=sid not in hidden))
             (out / 'stages/random.png').write_bytes(blank)
             catalog = dict(schema=SCHEMA, version=VERSION, family='bt4' if adapter.kind == 'bt4-indexed' else 'bt3',
                            disc=adapter.name, tables_sha256=digest, characters=characters, stages=stages, potaras=potaras,
@@ -405,5 +438,6 @@ class View:
 
     def stage_order(self):
         """Stage ids in the map-select grid order, then the ones the grid does not show."""
-        seen = [s for s in self.c.get('stage_grid', []) if s in self.stages]
-        return seen + sorted(s for s in self.stages if s not in seen)
+        offered = {s for s, row in self.stages.items() if row.get('menu', True)}   # (C2f: not the 'no stage' ids)
+        seen = [s for s in self.c.get('stage_grid', []) if s in offered]
+        return seen + sorted(s for s in offered if s not in seen)

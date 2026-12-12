@@ -23,7 +23,7 @@ A prepared match never keeps the hook: kit_prepare._convert restores the native 
 stay: a checkpoint can be saved while the EE is inside the program or inside the raw read it called, and that frame
 must still return through real code on every peer. Nothing else uses the reservation, which lies outside every guest
 range the mod reserves (heap1 ends at 0x06000000, the hub starts at 0x06400000, native preparation's packet buffer
-and the online core live at 0x07800000 and above) and was zero in every base, capture and match checked (Oct 15).
+and the online core live at 0x07800000 and above) and is checked before use.
 Guest rules: a 32-byte stack frame (16-byte aligned), no k0/k1, native addresses through A(), the hook's predecessor
 and the reservation verified before use (the CONTROL page must be empty or ours).
 """
@@ -34,7 +34,9 @@ import time
 
 from native_map import A
 
-CODE, CONTROL, END = 0x06300000, 0x06301000, 0x06302000
+# Keep both pages between the gauntlet end (0x06260000) and the tag plan spill bank (0x06280000).
+# kit_selector_cache includes the code and jump bytes, so older selector snapshots cannot be reused.
+CODE, CONTROL, END = 0x06270000, 0x06271000, 0x06272000
 MAGIC = 0x494D5454                                   # 'TTMI'
 F = dict(magic=0, enable=4, request=8, done=12, buttons=16, hold=20, gap=24, hold_left=28, gap_left=32,
          active=36, polls=40)

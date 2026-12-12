@@ -158,7 +158,8 @@ def run_plan(gauntlet, potara, setup, players):
                 slots=slots, player_mask=player_mask, enemy_mask=enemy_mask,
                 wave_mask=sum(1 << p for p, r in roster.items() if r['wave'] == 1),
                 participants=player_mask | enemy_mask, gate_mask=sum(1 << p for p in RECYCLED),
-                refill=0xFFFFFFFF if refill is None else refill, humans=setup.humans, preloaded=preloaded)
+                refill=0xFFFFFFFF if refill is None else refill, humans=setup.humans, preloaded=preloaded,
+                **({'kind': gauntlet['kind']} if gauntlet.get('kind', 'waves') != 'waves' else {}))
 
 
 def mission(run, game):
@@ -654,6 +655,7 @@ LINE = 46                                      # characters of one native descri
 PICKER_BACK = 'Return to the mod mode groups.'
 PICKER_WAVES = '{n} waves - Final: {boss}'
 PICKER_WAVE = '1 wave - Final: {boss}'
+PICKER_FLOORS = '{count} floors - Boss'       # a Tower preset (gauntlet_data.towers)
 PICKER_CPU = 'CPU from {low} to {high}.'
 PICKER_CPU_ONE = 'CPU {level}.'
 LABEL_PIXELS = 380                             # widest row label (the native label font, 22 px)
@@ -709,6 +711,8 @@ def picker_items(library, settings=None):
         name = (boss.get('name') or fighter_name(boss['character'])) if boss else '?'
         n = len(waves)
         second = tr(PICKER_WAVES if n != 1 else PICKER_WAVE, settings, n=n, boss=name)
+        if g.get('kind') == 'tower':
+            second = tr(PICKER_FLOORS, settings, count=n)
         if localization.language(settings) == 'es' and not description(g, settings):
             # A gauntlet with no Spanish blurb: the Spanish row states its facts instead.
             levels = [data.difficulty(i, n, w, g.get('difficulty')) for i, w in enumerate(waves)] or [data.EASY]

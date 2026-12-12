@@ -334,6 +334,15 @@ if ($discTitle) { $hintArguments += @('--disc', $discTitle) }
 $hints = Invoke-Bt3Probe -PythonPath $pythonPath -Arguments $hintArguments
 if ($hints.Code -eq 0 -and $hints.Lines.Count) { $hints.Lines | ForEach-Object { Write-Host $_ } }
 else { Write-Host "Preparation status and errors remain in this window. Logs: $logDirectory" }
+# Before PCSX2 starts: a newer release on the public releases page (update_check.py: at most 3 s, silent offline,
+# off in Mod Settings > Launch options) and, once per installation, the guide window (player_guide.py). Neither
+# can stop a launch.
+try { & $pythonPath (Join-Path $PSScriptRoot 'tools\update_check.py') '--prompt' } catch { }
+try {
+    $null = Start-Process -FilePath $pythonPath -WindowStyle Hidden -WorkingDirectory $PSScriptRoot `
+        -ArgumentList @(('"' + (Join-Path $PSScriptRoot 'tools\player_guide.py') + '"'), '--first-run')
+}
+catch { }
 $watcher = $null
 $watcherWorker = $null
 $launcherToken = [guid]::NewGuid().ToString('N')
@@ -368,7 +377,7 @@ try {
         -Arguments ('"' + $presentationSettings + '" apply')
     # A GUI executable can return from PowerShell invocation while still open.
     # Follow the actual process, so finally cannot immediately kill its watcher.
-    $emulatorProcess = Start-Process -FilePath $emulatorPath -ArgumentList @('-portable', '-fastboot', '--', ('"' + $gamePath + '"')) `
+    $emulatorProcess = Start-Process -FilePath $emulatorPath -ArgumentList @('-portable', '-batch', '-fastboot', '--', ('"' + $gamePath + '"')) `
         -PassThru -WorkingDirectory $runtimeDirectory
     # This independent watchdog survives a closed launcher and restores the
     # temporary display/startup keys after PCSX2 has written its settings.

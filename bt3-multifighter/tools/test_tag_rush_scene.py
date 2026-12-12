@@ -725,7 +725,8 @@ class SceneTests(unittest.TestCase):
         import tag_rush_launch as launch
         self.assertEqual(plan['mutable_ranges'],[(scene.STATE,scene.END),(effects.CONTROL,effects.END),(audio.STATE,audio.END),
                                                (queue.STATE,queue.END),(approach.STATE,approach.END),(launch.STATE,launch.END),(voices.STATE,voices.END),
-            (scene.fall_recovery.STATE,scene.fall_recovery.END),(scene.damage_schedule.STATE,scene.damage_schedule.END)])
+            (scene.fall_recovery.STATE,scene.fall_recovery.END),(scene.damage_schedule.STATE,scene.damage_schedule.END),
+            (scene.engine.STATE,scene.engine.STATE+scene.engine.STATE_SIZE)])
 
 
 if __name__=='__main__':unittest.main()

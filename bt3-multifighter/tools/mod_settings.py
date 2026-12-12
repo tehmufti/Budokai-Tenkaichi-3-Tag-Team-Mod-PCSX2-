@@ -72,7 +72,8 @@ REVIVE_KEY = 'revive_enabled'
 REVIVE_COST_KEY = 'revive_stock_cost'
 REVIVE_CHANNEL_KEY = 'revive_channel_seconds'
 # Every key of the Revival page, in display order.
-REVIVE_KEYS = (REVIVE_KEY, REVIVE_COST_KEY, REVIVE_CHANNEL_KEY, 'revive_radius', 'revive_health_bars',
+REVIVE_KEYS = (REVIVE_KEY, REVIVE_COST_KEY, REVIVE_CHANNEL_KEY, 'cpu_revive_teammates', 'cpu_revive_initiative',
+               'revive_request_button', 'revive_send_button', 'revive_radius', 'revive_health_bars',
                'revive_recovery_seconds', CORPSE_SAFETY_KEY, 'show_revive_ring', 'revive_ring_opacity',
                'revive_ring_wave_height', 'revive_ring_wave_speed')
 # Every key of the Outnumbered page (outnumbered.py SETTING_KEYS), in display order.
@@ -82,16 +83,22 @@ OUTNUMBERED_KEYS = ('outnumbered_preset', 'outnumbered_scope', 'outnumbered_appl
                     'outnumbered_combo_breaker_hits')
 # beta.37's tag attacks were removed in beta.38: their saved keys are dropped on load.
 RETIRED_TAG_KEYS = ('tag_attacks_enabled', 'tag_attack_button', 'tag_attack_helpers', 'tag_attack_cost',
-                    'tag_super_enabled', 'tag_super_cost', 'tag_attack_cooldown_seconds')
+                    'tag_super_enabled', 'tag_super_cost', 'tag_attack_cooldown_seconds',
+                    # the follow-up after a rush super was removed (a misreading of the team chase)
+                    'tag_team_rush_follow_up')
 DISPLAY_KEYS = (FRIEND_BARS_KEY, ENEMY_BARS_KEY, NATIVE_HUD_KEY, KILL_FEED_KEY, KILL_SCORE_KEY)
 # Every key of the Beam struggles page (beam_struggle.py), in display order.
 BEAM_KEYS = ('clash_button_sequence', 'beam_clash_camera', 'beam_struggle_length', 'beam_struggle_push_ahead', 'beam_struggle_cpu_power_percent',
              'beam_struggle_interference', 'beam_struggle_damage_penalty_percent',
              'beam_assist_enabled', 'beam_assist_multiplier_percent', 'beam_assist_cpu', 'beam_assist_range')
 # Local coordinated two-attacker cinematic (tag_team_rush.py).
-TAG_TEAM_RUSH_KEYS = ('tag_team_rush_enabled', 'tag_team_rush_damage', 'tag_team_rush_charge_seconds',
+TAG_TEAM_RUSH_KEYS = ('tag_team_rush_enabled', 'tag_team_rush_cpu_attacks', 'tag_team_rush_damage',
+                      'tag_team_rush_charge_seconds',
                       'tag_team_rush_keep_meter_on_miss', 'tag_team_rush_shared_camera',
-                      'tag_team_rush_sacrifice_enabled', 'tag_team_rush_sacrifice_multiplier')
+                      'tag_team_rush_sacrifice_enabled', 'tag_team_rush_sacrifice_multiplier',
+                      'tag_team_rush_cost', 'tag_team_rush_second_input',
+                      'tag_team_rush_chase', 'tag_team_rush_chase_links', 'tag_team_rush_chase_meter',
+                      'tag_team_rush_chase_large_hud')
 # Every key of the Movement page (ground_locomotion.py), in display order.
 MOVEMENT_KEYS = ('ground_running', 'ground_motion_style', 'ground_walk_tilt_percent', 'ground_walk_speed_percent', 'ground_run_speed_percent',
                  'ground_size_speed')
@@ -103,23 +110,47 @@ DEFAULTS = {'version': VERSION, MODE_KEY: 'all', ULTIMATE_KEY: False,
             NPC_OVERRIDES_KEY: {}, CORPSE_SAFETY_KEY: True,
             REVIVE_KEY: False, REVIVE_COST_KEY: 4, REVIVE_CHANNEL_KEY: 4.0}
 DEFAULTS.update(feature_preferences.DEFAULTS)
+# Tag attack damage (Stage 3 part 3): how much each tag attack deals, its own page after Tag-team rush.
+TAG_DAMAGE_SCALING_KEY = 'tag_team_rush_damage_scaling'
+TAG_ATTACKS = (('double_finish', 'Double Finish'), ('launch_and_blast', 'Launch and Blast'),
+               ('double_trouble', 'Double Trouble'), ('special_beam_cannon', 'Special Beam Cannon'),
+               ('father_son_kamehameha', 'Father-Son Kamehameha'), ('gohan_krillin', 'Gohan + Krillin'),
+               ('final_shine', '10x Kamehameha + Final Shine'), ('final_kamehameha', 'Final Kamehameha'),
+               ('father_son_galick', 'Father-son Galick Gun'), ('accel_dance', 'Accel Dance'),
+               ('goten_trunks', 'Goten + Kid Trunks'), ('team_spirit_bomb', 'Team Spirit Bomb'),
+               ('purple_comet', 'Purple Comet'), ('rivals', 'Cooperation Between Rivals'))
+if ADAPTER == 'BT4': TAG_ATTACKS += (('blue_galick', 'Blue Galick-Kamehameha'), ('crimson_relay', 'Crimson Relay'))
+TAG_ATTACK_DAMAGE_KEYS = tuple('tag_team_rush_damage_' + attack for attack, _ in TAG_ATTACKS)
+TAG_DAMAGE_KEYS = (TAG_DAMAGE_SCALING_KEY,) + TAG_ATTACK_DAMAGE_KEYS
+# 0 = the general amount (tag_team_rush_damage); otherwise the same values the general row offers.
+TAG_DAMAGE_OPTIONS = {TAG_DAMAGE_SCALING_KEY: ('same', 'choice', ('same', 'toughness'), None, 'Tag attack damage',
+                                               'Damage on tough and weak enemies'),
+                      **{key: (0, 'int', 0, 100000, 'Tag attack damage', f'{label} (0 = general amount)')
+                         for key, (_, label) in zip(TAG_ATTACK_DAMAGE_KEYS, TAG_ATTACKS)}}
+DEFAULTS.update({key: row[0] for key, row in TAG_DAMAGE_OPTIONS.items()})
+feature_preferences.STEPS.update({key: 500 for key in TAG_ATTACK_DAMAGE_KEYS})
 
 # Settings pages, in order: (English group name, keys in display order). Every
 # editable key belongs to exactly one page. Keep 'Menus' first and the names
 # 'Menus' and 'Controls': the player README/LEEME cite those paths.
 GROUPS = (
     ('Menus', (LANGUAGE_KEY, 'native_mode_menu_enabled', 'menu_toggle_button', 'show_menu_toggle_hint',
-               'loading_animation_speed_percent')),
+               'loading_animation_speed_percent', 'loading_screen_style')),
     ('Players and controllers', ('coop_independent_selection', 'all_controllers_character_select',
                                  'show_player_slot_labels', 'controller_checkin', 'keep_controller_checkins')),
     ('Controls', (LOCKON_KEY, LOCKON_HOLD_KEY, 'lockoff_enabled', 'lockoff_button', 'lockoff_hold_seconds',
                   'lockon_right_stick', 'lockon_right_stick_mode', 'lockon_cycle_order', 'lockon_attacker_switch',
-                  'lockon_after_ko')),
+                  'lockon_after_ko', 'lockon_keep_target', 'taunt_button')),
     ('Movement', MOVEMENT_KEYS),
     ('Cinematics', (MODE_KEY, ULTIMATE_KEY, TRANSFORMATION_KEY, TRANSFORM_VIEW_KEY, 'rush_cinematics',
-                    'prevent_cinematic_recentering', 'extra_character_intros', 'battle_camera_distance_percent')),
-    ('Battle rules', ('tournament_ring_outs',)),
+                    'prevent_cinematic_recentering', 'extra_character_intros', 'special_darkening',
+                    'battle_camera_distance_percent')),
+    ('Battle rules', ('tournament_ring_outs', 'friendly_fire', 'cpu_level_allies', 'cpu_level_enemies',
+                      'health_player1', 'health_player2', 'health_player3', 'health_player4',
+                      'health_cpu_allies', 'health_cpu_enemies',
+                      'rumble_entry_seconds', 'rumble_min_field', 'rumble_elimination')),
     ('Tag-team rush', TAG_TEAM_RUSH_KEYS),
+    ('Tag attack damage', TAG_DAMAGE_KEYS),
     ('Fusion', ('fusion_enabled', COOP_FUSION_KEY, 'show_fusion_control_owner', 'show_fusion_control_countdown',
                 'fusion_duration_enabled', 'fusion_duration_seconds', 'show_fusion_timer',
                 'fusion_defusion_animation',
@@ -132,7 +163,7 @@ GROUPS = (
     ('Giants', ('canonical_giants', 'giant_size_multiplier', 'giant_attack_speed_percent', 'giant_damage_percent',
                 'giant_armor_levels', 'giant_camera_distance_percent')),
     ('HUD', (*DISPLAY_KEYS, 'show_combo_hits', 'show_combo_damage', 'lockoff_target_hud', 'lockon_target_marker', 'lockon_target_style',
-            'lockon_target_look', 'lockon_threat_marks', 'tag_team_rush_show_meter')),
+            'lockon_target_look', 'lockon_threat_marks', 'tag_team_rush_show_meter', 'hud_message_position')),
     ('Split-screen HUD', ('three_player_wide_bottom', 'split_hud_style', 'split_hud_scale_percent', 'split_hud_layout', 'split_hud_filter',
                           'coop_hud_layout', 'show_hud_portraits', 'show_hud_sparking_effects',
                           'hud_damage_trail_seconds')),
@@ -143,7 +174,8 @@ GROUPS = (
     ('Beam struggles', BEAM_KEYS),
     ('Training', ('training_cpu_behavior', 'training_refill_health', 'training_health_delay_seconds',
                   'training_refill_ki', 'training_refill_stocks', 'tag_team_rush_training_full')),
-    ('Launch options (restart)', ('widescreen_patch', 'fast_disc_loading', 'emulated_cpu_speed', 'expanded_maps')),
+    ('Launch options (restart)', ('widescreen_patch', 'fast_disc_loading', 'emulated_cpu_speed', 'expanded_maps',
+                                  'check_for_updates')),
     ('Diagnostics', ('keep_preparation_diagnostics', 'capture_freeze_dumps', 'record_battle_diagnostics')),
 )
 # The page that also offers the per-character CPU transformation exceptions.
@@ -165,19 +197,20 @@ notes = {
     'Controls': 'Tap the switch button: next enemy in the set order; during an attack warning, your attacker (or automatically when hit, if set). Right stick, with the button held (not R3) or alone if set (locked on in combat; no camera then): left/right steps around you, up/down picks above/below. Hold the button to lock off; tap to relock. R3 transforms. Rebind in Mod settings.cmd. Applies next match; Fight Again keeps it.',
     'Movement': 'On the ground, fighters walk or run instead of gliding; dashes, jumps and flight stay unchanged. Classic keeps the previous animation. Natural is relaxed; Fighter has a more athletic stride. Tilt the left stick past the threshold to run; CPU fighters run. Speed and fighter size adjust the stride. Applies from the next match; Fight Again keeps the settings of its match.',
     'Cinematics': 'Special-move pause chooses who stops. Shared cameras pause everyone outside the scene for one view; off keeps separate views (paired attacks still hold their fighters). Split-screen transformations use one view or each half. Extra intros can be skipped. Zoom-out above 100% pulls the camera back. Kept in place, attacks and transformations play where they start, not at the arena centre. Applies next match; Fight Again keeps it.',
-    'Battle rules': 'Tournament ring-outs use the original stage ground-contact rules. Flying outside the ring is safe until you touch a disallowed surface. Ringed-out fighters cannot be revived; their teammates keep fighting. Defeated humans can still take over a living CPU teammate when takeover is enabled. Turn this off to fight without ring-outs. Applies from the next match; Fight Again keeps the settings of its match.',
-    'Tag-team rush': 'Offline team matches on BT3 (USA, Europe and Japan) and BT4. Each fighter has a meter. With both full, press Charge Ki + Triangle + Left (stick or D-pad) to invite or accept while targeting the same enemy; release Triangle and Left before repeating. A CPU ally accepts automatically. On a miss, only the fighter who started the rush loses meter. Keep meter after a missed rush preserves both meters. The three participants follow the attack camera; Shared camera and pause includes everyone. For Goku (Early) and Piccolo (Early), sacrifice multiplies damage to the enemy and also hurts Goku. The multiplier applies to both; off keeps normal damage without hurting Goku. Giants, unsupported forms and split-control fusions cannot join. Applies next match; Fight Again keeps its settings. Unavailable online.',
+    'Battle rules': 'Tournament ring-outs use the stage ground-contact rules; ringed-out fighters cannot be revived. Friendly fire lets teammates hurt each other with hits and blasts. CPU levels apply to CPUs without a level chosen on the selection screen; "your team" is a team with a player (CPU only: Team 1). Health multiplies starting health per player (also L1/R1 in Player Setup) and per CPU team. Scenarios and gauntlets keep their own. Applies from the next match; Fight Again keeps the settings of its match.',
+    'Tag-team rush': 'Offline team matches on BT3 (USA, Europe and Japan) and BT4. Each fighter has a meter. With both full, press Charge Ki + Triangle + Left (stick or D-pad) to invite or accept while targeting the same enemy; release Triangle and Left before repeating. A CPU ally accepts automatically and CPUs call by themselves; CPU Tag Attacks can limit CPUs to answering players, or keep them out. On a miss, only the fighter who started the rush loses meter. Keep meter after a missed rush preserves both meters. The three participants follow the attack camera; Shared camera and pause includes everyone. For Goku (Early) and Piccolo (Early), sacrifice multiplies damage to the enemy and also hurts Goku. The multiplier applies to both; off keeps normal damage without hurting Goku. Giants, unsupported forms and split-control fusions cannot join. Applies next match; Fight Again keeps its settings. Unavailable online.',
+    'Tag attack damage': 'Every enemy takes the set amount of a tag attack (the same for everyone), or the game\'s own toughness changes it (scaled: tough fighters take less, weak ones more). Each attack can have its own amount; 0 uses the general amount of the Tag-team rush page. Both dash orders of an attack and CPU calls use the same amount. Applies next match; Fight Again keeps its settings. Unavailable online.',
     'Fusion': 'Allow fusions controls new human and CPU fusions; preselected forms are unaffected. Shared controls: swap every 20 s, split P1 attacks/P2 movement, or P1 only. Control messages show in swap mode. The time limit, timer and power-down apply to Fusion Dance, not Potara. Optional Potara and non-Potara buffs apply only when fusing in the match; non-Potara includes Fusion Dance. Health scales current and max HP together; damage scales outgoing damage; 2x defense halves damage taken. Off or 1x keeps native stats. Applies next match; Fight Again keeps it.',
     'Fighters': 'Ginyu can exchange bodies with the opponent he actually hits; stolen-body abilities are optional. Extra voices borrow idle native voice streams. The CPU switches and chance limit native CPU transformations; per-character exceptions override them. Humans, fusion and Body Change are unaffected. Applies from the next match; a Fight Again rematch keeps the settings of its match.',
     'Giants': 'Larger giants scale native giant forms; expanded maps give them room. Size, attack speed, damage, stagger resistance and camera distance apply only while larger giants are on; the Cinematics zoom-out multiplies that distance up to a fixed limit. Applies from the next match; a Fight Again rematch keeps the settings of its match.',
     'HUD': 'Mod text, bars and markers use the game font and HUD art. Health bars, battle HUD, kill feed, watched fighter kill count, target indicator, attacker arrows and tag attack meter are separate switches. Battle HUD off also hides split-screen panels. The indicator is a gold arrow, a ring sized to your target, or both, in every view, in the Native or Classic look. Red arrows point at each enemy locked on to you, on the screen edge if off screen; they flash while it attacks. Applies next match; Fight Again keeps it.',
     'Split-screen HUD': 'Native style uses the game frames and meters; portraits and lightning need it. "Same top row" holds both panels (size in %); "Player top, target bottom" puts your target opposite you. Co-op panels show both players or each player and target. Smooth filtering softens textures. The damage trail briefly shows lost health (0 = off). Applies from the next match; a Fight Again rematch keeps the settings of its match.',
     'Spectating': 'A defeated human can watch fighters and take over a living CPU teammate, never an enemy, and not in free-for-all or CPU-only matches. Fallen fighters can be watched for their score. The hint shows the takeover button after its delay; the confirmation names your new fighter. Applies from the next match; a Fight Again rematch keeps the settings of its match.',
-    'Revival': 'Stay inside the circle of a fallen teammate for the set time. Moving, taunting and blocking keep progress, including damage taken through a block. Unguarded hits, guard breaks or leaving interrupt. Revival costs blast stocks, not ki, and restores the set health. Get-up protection, corpse safety and ring appearance are adjustable. No revival in free-for-all. Applies from the next match; a Fight Again rematch keeps its settings.',
+    'Revival': 'Stay inside the circle of a fallen teammate for the set time. Moving, taunting and blocking keep progress, including damage taken through a block. Unguarded hits, guard breaks or leaving interrupt. Revival costs blast stocks, not ki, and restores the set health. Get-up protection, corpse safety and ring appearance are adjustable. CPU teammates can revive too, by the same rules, when no enemy is near the fallen ally: on their own (off, sometimes, often) or when a player asks with the set buttons. No revival in free-for-all. Applies from the next match; a Fight Again rematch keeps its settings.',
     'Outnumbered': 'For a fighter on the smaller team or, if chosen, one targeted by two or more enemies. Damage follows the living team sizes: per extra enemy each of you faces, you deal more and take less (at most 300% dealt, at least 40% taken); equal teams and free-for-all keep normal damage. Recovery speed shortens knock-backs, get-ups and hit reactions. Protection: while you get up, ordinary hits neither stagger nor hurt you; Blast 2 attacks, rushes and throws still do. The combo breaker gives 1 s of it, at most every 5 s, never during a rush or throw. Balanced: +15%/-10%, 150%, 0.5 s, 12 hits. Strong: +40%/-30%, 200%, 1 s, 8 hits. Custom uses the rows below; the two rows about who is helped apply to every preset. The "Enemies targeting you" marks are on the HUD page. Applies from the next match; a Fight Again rematch keeps its settings.',
     'Beam struggles': "Clash camera: switch to the struggle, or keep every view on its own player. Long struggles last 2x or 4x; a set input lead wins at once. CPU strength scales CPU inputs. With hits on, enemies can hit both fighters (no grabs) and lost health weakens their push. Near a struggling ally, press R3 (1 blast stock): you fly in beside them and join, adding push and final damage. Up to four per side (x3 at most). Applies next match; Fight Again keeps it.",
     'Training': 'Modded Training takes one to four players; share a team to practice together. The CPU stands still or fights back. Health refills after the delay, and ki and blast stocks refill. The full tag meter option keeps every Tag Attack ready in Modded Training. With health refill off, defeats can end the session. Native Training stays in the original menu. Applies from the next session; a Fight Again rematch keeps the settings of its session.',
-    'Launch options (restart)': 'Applied when Play starts, so restart Play after saving. Widescreen enables the PCSX2 16:9 patch. Fast disc loading shortens loading screens. A faster emulated CPU smooths split screen; PCSX2 setting leaves the rate alone. 2x maps need Build expanded maps.cmd first (seven animated stages stay native); without that build, Play starts the original ISO.',
+    'Launch options (restart)': 'Applied when Play starts, so restart Play after saving. Widescreen enables the PCSX2 16:9 patch. Fast disc loading shortens loading screens. A faster emulated CPU smooths split screen; PCSX2 setting leaves the rate alone. 2x maps need Build expanded maps.cmd first (seven animated stages stay native); without that build, Play starts the original ISO. The update check asks the public GitHub releases page of the mod once when Play starts (3 s at most) and sends nothing about you.',
     'Diagnostics': 'For troubleshooting; these files can be large. Preparation dumps keep intermediate RAM images, freeze snapshots save memory when a match stops responding, and battle history records match events. Applies from the next match; a Fight Again rematch keeps the settings of its match.',
 }
 
@@ -236,6 +269,10 @@ def validate_settings(settings, defaults=None):
         if key in DEFAULTS and key not in ('version', LANGUAGE_KEY) and not (legacy and key == MODE_KEY):
             result.setdefault(key, copy.deepcopy(value))
     feature_preferences.validate_into(result)
+    for key, (default, kind, low, high, _, label) in TAG_DAMAGE_OPTIONS.items():
+        value = result.setdefault(key, default)
+        if not (value in low if kind == 'choice' else type(value) is int and low <= value <= high):
+            raise ValueError(f'Invalid {label.lower()}: {value!r}')
     version = result.get('version', 1 if PAUSE_KEY in result else VERSION)
     if type(version) is not int or version not in (1, VERSION):
         raise ValueError(f"Unsupported mod settings version: {version!r}.")
@@ -626,6 +663,7 @@ def ui_fields():
         REVIVE_CHANNEL_KEY: (4.,'float',.25,60,'Revival','Stand nearby for (seconds)'),
     }
     rows.update(feature_preferences.OPTIONS)
+    rows.update(TAG_DAMAGE_OPTIONS)
     return {key: (*rows[key][:4], group, rows[key][5]) for group, keys in GROUPS for key in keys}
 
 
@@ -928,6 +966,12 @@ def show_ui(path=None):
             messagebox.showerror(title,tr('Your changes could not be saved.')+f'\n\n{error}',parent=window);return
         window.destroy()
     ttk.Button(buttons,text=tr('Restore defaults'),command=defaults).pack(side='left')
+    # The player's guide (player_guide.py): First steps, and How to play online.
+    def guide(page):
+        import player_guide
+        player_guide.show(window,page,controller.settings)
+    ttk.Button(buttons,text=tr('Guide'),command=lambda:guide('guide')).pack(side='left',padx=(8,0))
+    ttk.Button(buttons,text=tr('How to play online'),command=lambda:guide('online')).pack(side='left',padx=(8,0))
     # Local playtest only: the release build deliberately omits this optional editor.
     if (ROOT/'tools/custom_potara_editor.py').is_file():
         def potara_editor():

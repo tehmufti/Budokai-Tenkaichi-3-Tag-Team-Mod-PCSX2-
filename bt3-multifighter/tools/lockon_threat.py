@@ -668,7 +668,10 @@ def ram_quad_sites(ram, target):
 
 def effective(settings):
     options = mod_settings.validate_settings({} if settings is None else settings)
-    return dict(switch=SWITCH[options['lockon_attacker_switch']], marks=MARK_MODES[options['lockon_threat_marks']])
+    switch = options['lockon_attacker_switch']
+    if switch == 'when_hit' and options.get('lockon_keep_target'):
+        switch = 'tap_during_warning'   # keep my target: no automatic switch while it lives; a tap still switches
+    return dict(switch=SWITCH[switch], marks=MARK_MODES[options['lockon_threat_marks']])
 
 
 def wanted(settings):

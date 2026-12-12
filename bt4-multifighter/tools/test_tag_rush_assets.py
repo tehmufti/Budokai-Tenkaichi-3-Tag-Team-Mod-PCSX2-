@@ -237,6 +237,8 @@ class DiscTests(unittest.TestCase):
         offset=result['staging_address']-block_base
         for name,variant in result['variants'].items():
             marks=tuple(struct.unpack_from('<4f',block,offset+i*16) for i in range(variant['count']))
+            import tag_rush_choreography as choreography
+            if name in choreography.PLAN_ONLY:self.assertEqual(marks,());continue
             if name=='early_goku_piccolo':
                 self.assertEqual(marks,((0.,0.,0.,0.),)*variant['count'])
             elif name in ('blue_galick_kamehameha','super_galick_pair'):
@@ -261,6 +263,21 @@ class DiscTests(unittest.TestCase):
             with self.assertRaises(ValueError):assets.validate_native_beam(corrupt,beam['metadata'])
         metadata=bytearray(beam['metadata']);metadata[312]=1
         with self.assertRaises(assets.TagRushAssetError):assets.validate_native_beam(beam['resource'],metadata)
+
+# These tests are about the scenes the game plays without plans (the old phases, the native special pair, the
+# installer's records of them): the module selects that build itself and restores the environment afterwards, so a
+# plain run of the suite (plans active) checks the same thing.
+import os as _plans_os
+from unittest import mock as _plans_mock
+_PLANS_OFF = _plans_mock.patch.dict(_plans_os.environ, {'TAGTEAM_TAG_PLANS': 'none'})
+
+
+def setUpModule():
+    _PLANS_OFF.start()
+
+
+def tearDownModule():
+    _PLANS_OFF.stop()
 
 
 if __name__ == '__main__': unittest.main()

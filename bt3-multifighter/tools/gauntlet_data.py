@@ -34,9 +34,13 @@ LEVELS = ('Very Easy', 'Easy', 'Normal', 'Hard', 'Very Hard')
 EASY, HARDEST = 1, 4
 REFILL = (('off', 'None (no health back)', 0), ('quarter', '1/4 bar', BAR_HP // 4), ('half', '1/2 bar', BAR_HP // 2),
           ('bar', '1 bar', BAR_HP), ('full', 'Full', None))
-CATEGORY_ORDER = ('test', 'saga', 'era', 'movies', 'race', 'team', 'faction', 'alignment', 'theme', 'roster')
-CATEGORY_TITLES = dict(test='Test', saga='Sagas', era='Eras', movies='Movies', race='Races', team='Teams',
+CATEGORY_ORDER = ('test', 'tower', 'saga', 'era', 'movies', 'race', 'team', 'faction', 'alignment', 'theme', 'roster')
+CATEGORY_TITLES = dict(test='Test', tower='Tower', saga='Sagas', era='Eras', movies='Movies', race='Races', team='Teams',
                        faction='Factions', alignment='Heroes and villains', theme='Themes', roster='Rosters')
+# Tower presets (kind 'tower'): floors instead of waves, an explicit CPU level per floor rising to Very Hard, and a
+# boss on the last floor (buff phase: the editor's strongest tier, a health item and the solo boost). They are
+# offered like the test gauntlets, whatever the gauntlet file holds. The run says FLOOR n / N and TOWER CLEARED.
+KINDS = ('waves', 'tower')
 
 
 class GauntletError(ValueError):
@@ -119,7 +123,39 @@ def builtin(game):
                         _w('Frieza - Final Form', _f(94)), _w('Goku arrives', _f(1)),
                         _w('Full Power Frieza', _f(95)), _w('FINAL: Super Saiyan Goku', _f(2, 2))])]
     return dict(schema=SCHEMA, games={game: dict(roster=default_roster(game), potara=builtin_potara())},
-                gauntlets=gauntlets)
+                gauntlets=gauntlets + towers(game))
+
+
+def _floor(level, *fighters, boss=False, label=None, label_es=None):
+    """One floor: an explicit CPU level; ordinary floors are titled by their fighters' names (plan())."""
+    out = dict(fighters=list(fighters), difficulty=level, buff_phase=boss)
+    if label:
+        out.update(label=label, label_es=label_es or '')
+    return out
+
+
+def towers(game):
+    """The built-in Tower presets of `game` (always offered): a short three-floor climb and a full one."""
+    strength = 322                          # Strength Enhancement: +30,000 maximum health (builtin_potara)
+    if game == 'bt4':
+        short = [_floor(1, _f(79)), _floor(3, _f(84), _f(82)),
+                 _floor(4, _f(91, potara=[strength], buffed=True), boss=True, label='BOSS: Frieza', label_es='JEFE: Frieza')]
+        full = [_floor(0, _f(57)), _floor(1, _f(118), _f(198)), _floor(2, _f(78)), _floor(3, _f(81)), _floor(3, _f(229)),
+                _floor(4, _f(151, potara=[strength], buffed=True), boss=True, label='BOSS: Jiren', label_es='JEFE: Jiren')]
+    else:
+        short = [_floor(1, _f(85)), _floor(3, _f(84), _f(82)),
+                 _floor(4, _f(95, potara=[strength], buffed=True), boss=True,
+                        label='BOSS: Full Power Frieza', label_es='JEFE: Frieza a plena potencia')]
+        full = [_floor(0, _f(85)), _floor(1, _f(84), _f(82)), _floor(2, _f(86), _f(87)), _floor(2, _f(88), _f(89), _f(90)),
+                _floor(3, _f(93)),
+                _floor(4, _f(95, potara=[strength], buffed=True), boss=True,
+                       label='BOSS: Full Power Frieza', label_es='JEFE: Frieza a plena potencia')]
+    return [dict(id=f'tower_short_{game}', title='Tower (3 floors)', game=game, category='tower', kind='tower',
+                 description='Climb three floors, each CPU stronger than the last, to the boss.',
+                 description_es='Sube tres pisos, cada CPU más fuerte que la anterior, hasta el jefe.', waves=short),
+            dict(id=f'tower_{game}', title='Tower', game=game, category='tower', kind='tower',
+                 description='Six floors from Very Easy to Very Hard CPUs, with a boss on the top floor.',
+                 description_es='Seis pisos de CPU muy fáciles a muy difíciles, con un jefe en el último.', waves=full)]
 
 
 def builtin_potara():
@@ -157,6 +193,9 @@ def validate_gauntlet(g, game, roster, potara):
                notes=str(g.get('notes') or ''),
                difficulty=copy.deepcopy(g.get('difficulty')) if isinstance(g.get('difficulty'), dict) else None,
                waves=[])
+    if g.get('kind', 'waves') != 'waves':
+        require(g.get('kind') in KINDS, f'{gid}: unknown kind {g.get("kind")!r}')
+        out['kind'] = g['kind']
     for i, w in enumerate(waves, 1):
         where = f'{gid} wave {i}'
         require(isinstance(w, dict), f'{where}: must be an object')
@@ -243,10 +282,12 @@ def load(game=None, path=None):
         usable, extra, roster, potara = validate(builtin(game), game)
         problems += extra
         source = 'built-in'
-    elif not any(g['category'] == 'test' for g in usable):
-        # The short test gauntlet always exists.
+    else:
+        # The short test gauntlet and the Tower presets always exist.
         samples, _, _, _ = validate(builtin(game), game)
-        usable = [g for g in samples if g['category'] == 'test'] + usable
+        for category in ('test', 'tower'):
+            if not any(g['category'] == category for g in usable):
+                usable = [g for g in samples if g['category'] == category] + usable
     return dict(gauntlets=usable, problems=problems, roster=roster, potara=potara, source=source, game=game)
 
 

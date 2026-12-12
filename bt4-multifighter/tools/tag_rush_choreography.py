@@ -11,8 +11,17 @@ import math
 import struct
 
 REVISION = 19
+# Variants that exist only as plans (tag_plans): appended, so the enum order of the old ones never changes.
+# The same names as the BT3 disc's, after BT4's two plug-in variants. A plan-only variant that is not switched on has
+# no phases and is never selected.
+PLAN_ONLY = ('early_goku_piccolo_plan','early_goku_piccolo_plan_piccolo_lead','father_son_kamehameha',
+             'father_son_kamehameha_goku_lead','gohan_krillin','gohan_krillin_krillin_lead','ssj4_final',
+             'final_kamehameha','father_son_galick','sadistic_dance','sadistic_dance_18_lead','goten_trunks',
+             'team_spirit_bomb','team_spirit_bomb_partner_lead','purple_comet','accel_dance','accel_dance_18_lead',
+             'ssj3_ssj2_assault','ssj3_ssj2_assault_goku_lead','ssg_relay',
+             'gotenks_fusion','gotenks_fusion_trunks_lead')
 VARIANTS = ('two_ki','two_melee','mixed_ki_lead','mixed_ki_partner','early_goku_piccolo',
-            'blue_galick_kamehameha','super_galick_pair')
+            'blue_galick_kamehameha','super_galick_pair')+PLAN_ONLY
 SOURCE_FRAMES = {0:59,43:39,55:11,57:12,58:16,61:12,63:10,
                  162:24,163:24,164:24,165:24,174:112,175:112,198:19,
                  355:119,360:119}
@@ -152,6 +161,11 @@ def beam_burst_frame(duration, *, custom=False):
 
 def records(variant):
     import tag_rush_blue_native as blue
+    import tag_plans
+    if tag_plans.active_plan(variant) is not None:
+        # One custom phase whose marks, camera and timings all come from the plan.
+        return [(1,1,0,0,ZERO,ZERO,ZERO)]
+    if variant in PLAN_ONLY:return []
     if variant in blue.NAMES:return blue.records(variant)
     if variant=='early_goku_piccolo':
         from tag_rush_special_pair import records as special_records
@@ -184,6 +198,8 @@ def records(variant):
 
 def phase_contacts(variant,phase):
     """Explicit attacking role and exact contact frame for custom phases."""
+    import tag_plans
+    if tag_plans.active_plan(variant) is not None:return ()
     if variant in ('two_ki','early_goku_piccolo','blue_galick_kamehameha','super_galick_pair') or phase<4:return ()
     if variant=='two_melee':
         plans=((0,'body_combo'),(1,'relay_kick'),(0,'chase_strike'),(0,'slam_strike'))

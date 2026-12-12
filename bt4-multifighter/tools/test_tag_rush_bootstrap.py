@@ -37,6 +37,17 @@ def machine():
 
 
 class BootstrapTests(unittest.TestCase):
+    def test_only_converted_lockstep_payloads_can_arm_online(self):
+        fields={boot.NETPLAY_CONTROL+i:n for i,n in ((0,boot.NETPLAY_MAGIC),(4,1),(8,2),(0x74,4),(0xf8,16))}
+        fields[boot.ONLINE]=boot.ONLINE_MAGIC
+        for missing in (None,boot.NETPLAY_CONTROL+8,boot.NETPLAY_CONTROL+0x74,boot.NETPLAY_CONTROL+0xf8,boot.ONLINE):
+            with self.subTest(missing=missing):
+                c=machine()
+                for address,value in fields.items(): c.w(address,0 if address==missing else value)
+                run(c,boot.CODE)
+                self.assertEqual(c.init_calls,int(missing is None))
+                self.assertEqual(c.u(tag.CONTROL+tag.C['ready']),int(missing is None))
+
     def test_success_publishes_after_both_receipts_and_initializes_once(self):
         c=machine();old=c.r.copy();floats=c.f.copy()
         run(c,boot.CODE)

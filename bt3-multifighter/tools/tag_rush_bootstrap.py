@@ -19,7 +19,32 @@ STATE, STATE_END, MAGIC = 0x06D0E100, 0x06D0E200, 0x54424931
 WAITING, READY, FAILED = 0, 2, 3
 S = dict(magic=0,manager=4,count=8,phase=12,age=16,error=20,pool=24)
 TIMEOUT = 5*ACTOR_HZ
-NETPLAY_CONTROL, NETPLAY_MAGIC = 0x07B01000, 0x4E504631
+NETPLAY_CONTROL, NETPLAY_MAGIC = 0x07B01000, 0x4E504331
+
+
+# Filled by kit_match only after checking the tag program, rules, shared seat routing and HUD.
+ONLINE, ONLINE_MAGIC = STATE + 0x1C, 0x544E5431
+HUD_SUBJECT, HUD_CONTROL, HUD_MAGIC = 0x07B29000, 0x07B2AF00, 0x4E504831
+
+
+def emit_admission(a, fail):
+    """Preserve offline operation. An installed netplay core also needs the current lockstep receipt."""
+    a.li(8, NETPLAY_CONTROL); a.lw(9, 8); a.li(10, 0x4E504631); a.branch(4, 9, 10, fail)  # legacy frame recorder
+    a.li(10, NETPLAY_MAGIC); a.branch(5, 9, 10, 'offline')
+    a.lw(9, 8, 4); a.branch(4, 9, 0, 'offline')
+    for offset, value in ((8, 2), (0x74, 4)):
+        a.lw(9, 8, offset); a.li(10, value); a.branch(5, 9, 10, fail)
+    a.lw(9, 8, 0xF8); a.i(12, 9, 9, 16); a.branch(4, 9, 0, fail)
+    a.li(8, ONLINE); a.lw(9, 8); a.li(10, ONLINE_MAGIC); a.branch(5, 9, 10, fail)
+    a.label('offline')
+
+
+def emit_viewer(a, out):
+    """Use the camera owner while drawing a network view. The offline subject is the fallback before conversion."""
+    a.li(8, ONLINE); a.lw(9, 8); a.li(10, ONLINE_MAGIC); a.branch(5, 9, 10, 'default_subject')
+    a.li(8, HUD_CONTROL); a.lw(9, 8); a.li(10, HUD_MAGIC); a.branch(5, 9, 10, 'done')
+    a.call(HUD_SUBJECT); a.branch(1, 2, 0, 'done'); a.move(out, 2)
+    a.label('default_subject')
 
 
 def code(beam_audio=False):
@@ -36,9 +61,8 @@ def code(beam_audio=False):
     a.lw(19,16,S['count']);a.lw(9,17,tag.C['count']);a.branch(5,9,19,'identity')
     modes.emit_actor_count(a,19,'identity',scratch=9)
     for off in (4,12):a.lw(9,8,off);a.branch(5,9,19,'identity')
-    a.li(8,NETPLAY_CONTROL);a.lw(9,8);a.li(10,NETPLAY_MAGIC);a.branch(5,9,10,'offline')
-    a.lw(9,8,4);a.branch(5,9,0,'online')
-    a.label('offline');a.lw(8,16,S['phase']);a.li(9,READY);a.branch(4,8,9,'keep_ready')
+    emit_admission(a,'online')
+    a.lw(8,16,S['phase']);a.li(9,READY);a.branch(4,8,9,'keep_ready')
     a.branch(5,8,0,'identity')
     a.lw(8,17,tag.C['enabled']);a.branch(4,8,0,'done')
     a.sw(0,17,tag.C['ready'])

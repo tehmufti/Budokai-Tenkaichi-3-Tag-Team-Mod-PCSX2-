@@ -50,6 +50,7 @@ NOTICES={
     'unmapped':'{name} has no gamepad layout here; it can still play as player 1 or 2 through PCSX2 (TTM-CTRL-21).',
 }
 NOTICE_SECONDS=8.0
+L1,R1=0x0400,0x0800     # raw pad bits: a player's health handicap (battle_rules)
 # Player 1's footers name the disc's own menu buttons (regional.RAW_ACCEPT / RAW_BACK): Japan confirms with Circle
 # and goes back with Cross.
 FOOTER_P1_USA='Player 1: Up/Down select · Left/Right team · Cross continue · Triangle back'
@@ -259,6 +260,8 @@ class Controller:
         d.rectangle((0,0,511,4),fill=BAR)
         d.text((24,16),tr(TITLE_PLAYERS if self.choice not in TEAM_CHOICES else TITLE_TEAMS),font=title,fill=GOLD)
         d.fontmode='1'   # crisp text below: one colour per glyph run
+        hint=tr('L1/R1 health');d.text((488-d.textlength(hint,font=fonts.truetype('sans',13)),24),hint,
+                                       font=fonts.truetype('sans',13),fill=DIM)
         self.overflow=[]
         def line(text,y,color=TEXT,lines=2):
             # Keep translated text inside the actual 512-pixel surface; a cut text ends with an ellipsis.
@@ -294,6 +297,11 @@ class Controller:
                 word,number=tr(f'SLOT {slot}').rsplit(' ',1)
                 d.text((400,y+6),word,font=small,fill=SLOT_TEXT)
                 d.text((400+round(d.textlength(word,font=small))+5,y+6),number,font=small,fill=SLOT_TEXT)
+            # Health handicap of this player (battle_rules; L1/R1 on the row).
+            import battle_rules
+            health=battle_rules.saved_settings()[battle_rules.PLAYER_HEALTH_KEYS[i]] if i<4 else 1.0
+            d.text((318,y+6),tr('HP x{value}',value=battle_rules.health_label(health)),font=small,
+                   fill=GOLD if health!=1.0 else DIM)
             color={'empty':GOLD,'default':DIM,'pad':GREEN,'lost':RED}[kind]
             if kind=='empty':d.ellipse((34,y+29,42,y+37),outline=color,width=2)
             elif kind=='lost':d.rectangle((37,y+27,39,y+34),fill=color);d.rectangle((37,y+36,39,y+38),fill=color)
@@ -391,6 +399,15 @@ class Controller:
             if self.hub is not None:
                 try:self.hub.set_team(self.row+1,self.teams[self.row])
                 except RuntimeError:pass
+        if buttons&(L1|R1) and self.row<min(len(self.teams),4):
+            # The player's health handicap (battle_rules): one step per press, saved like a Mod Settings edit.
+            import battle_rules,mod_settings
+            key=battle_rules.PLAYER_HEALTH_KEYS[self.row]
+            value=battle_rules.step_player_health(battle_rules.saved_settings(),self.row,1 if buttons&R1 else -1)
+            self.dirty=True
+            try:mod_settings.save_settings({key:value})
+            except (OSError,ValueError) as error:
+                (self.log or (lambda text:print(time.strftime('%H:%M:%S'),text,flush=True)))(f'Health handicap not saved: {error}')
         if buttons&RAW_ACCEPT:
             if self.row==len(self.teams)+1:
                 if self.hub is not None:

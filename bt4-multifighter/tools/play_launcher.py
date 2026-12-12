@@ -957,6 +957,10 @@ def tail(path, count=24):
 class Launcher:
     """One `play` run. The timing attributes are the PowerShell values; tests shorten them."""
     ready_timeout = 10.0
+    # Set by main() only: the real update check (update_check.fetch_releases) and the first-run guide. Tests leave
+    # them off, so no Launcher a test builds reaches the network or opens a window.
+    update_fetch = None
+    first_run_guide = False
     ready_poll = .1
     follow_poll = .5
     retry_delay = 2.0
@@ -1093,7 +1097,9 @@ class Launcher:
         return Child(subprocess.Popen([str(part) for part in command], **options))
 
     def emulator_command(self, iso):
-        return [self.emulator_path, '-portable', '-fastboot', '--', iso]
+        # -batch: PCSX2 closes when its game is shut down (one Play session is one game; front ends such as
+        # RetroBat close the emulator through that shutdown).
+        return [self.emulator_path, '-portable', '-batch', '-fastboot', '--', iso]
 
     def run_step(self, name, description, *arguments, attempts=2):
         """Invoke-Bt3LaunchStep: output kept in launch-<name>-<n>.{out,err}.log and shown, except its raw proof lines
@@ -1305,6 +1311,34 @@ class Launcher:
         for line in hint_lines(self.root, self.logs, self.manual_pause, disc=self.disc_title):
             self.say(line)
 
+    def welcome(self):
+        """Before PCSX2 starts: a newer release (update_check.py; at most 3 s, silent offline) and, once per
+        installation, the guide window (player_guide.py --first-run, its own process). Never stops a launch."""
+        settings = {}
+        try:
+            import mod_settings
+            settings = mod_settings.load_settings(self.root/'mod-settings.json')
+        except Exception:  # noqa: BLE001
+            pass
+        if self.update_fetch is not None:
+            try:
+                import update_check
+                result = update_check.check(settings, fetch=self.update_fetch, root=self.root, environ=self.env)
+                if result is not None:
+                    language = 'es' if settings.get('language') == 'es' else 'en'
+                    for line in update_check.notice(result, language, names()['mod_settings']):
+                        self.say(line, YELLOW)
+            except Exception:  # noqa: BLE001
+                pass
+        if self.first_run_guide:
+            try:
+                import player_guide
+                if player_guide.first_run_due(settings):
+                    self.spawn([self.python, self.tools/'player_guide.py', '--first-run'],
+                               subprocess.DEVNULL, subprocess.DEVNULL)
+            except Exception:  # noqa: BLE001
+                pass
+
     def run(self):
         """Exit status: 0 played (closing PCSX2 is normal, and so is closing the terminal after startup),
         1 startup error or PCSX2 crash (also saved to launch-error-*.log), 2 refused (another PCSX2, a missing
@@ -1438,6 +1472,7 @@ class Launcher:
             self.logs = self.root/'analysis'/'autopilot'/f'{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:8]}'
             self.logs.mkdir(parents=True, exist_ok=True)
             self.hints()
+            self.welcome()
             try:
                 watcher_code = self._start(game)
             except Detached:
@@ -1722,8 +1757,11 @@ def main(argv=None):
         return 1
     if args.command == 'settings':
         return settings(validate_only=args.validate_only)
-    return Launcher(profile=args.runtime_profile, mode=args.mode, manual_pause=args.manual_pause,
-                    no_loading_screen=args.no_loading_screen).run()
+    launcher = Launcher(profile=args.runtime_profile, mode=args.mode, manual_pause=args.manual_pause,
+                        no_loading_screen=args.no_loading_screen)
+    import update_check
+    launcher.update_fetch, launcher.first_run_guide = update_check.fetch_releases, True
+    return launcher.run()
 
 
 if __name__ == '__main__':

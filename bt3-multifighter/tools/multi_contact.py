@@ -66,8 +66,11 @@ def gate_code():
     data=a.finish();assert len(data)<=VALID-GATE;return data
 
 
-def valid_code():
-    """Actual a0/a1 pointers -> Boolean; all identity/participation checks first."""
+def valid_code(friendly=False):
+    """Actual a0/a1 pointers -> Boolean; all identity/participation checks first.
+
+    friendly (setting friendly_fire, battle_rules): teammates are valid contacts too; a fighter never contacts
+    itself. Every hit, counter and Body Change pair asks this one predicate, so they follow the same rule."""
     a=Assembler(VALID);a.addiu(29,29,-16);a.i(63,31,29,0)
     a.call(GATE);a.branch(4,2,0,'done')
     for actor,pid in ((4,12),(5,13)):
@@ -82,7 +85,8 @@ def valid_code():
         a.branch(5,9,11,'no');a.lw(9,8,8);a.branch(5,9,10,'no')
         a.lw(9,8,12);a.lw(11,8,16);a.r(0x27,11,11,0);a.r(0x24,9,9,11)
         a.addiu(11,0,1);a.r(4,11,pid,11);a.r(0x24,9,9,11);a.branch(4,9,0,'no')
-    policy.emit_enemy(a,12,13,'no','contact_enemy')
+    if friendly:a.branch(4,12,13,'no')
+    else:policy.emit_enemy(a,12,13,'no','contact_enemy')
     a.addiu(2,0,1);a.jump('done');a.label('no');a.move(2,0)
     a.label('done');a.i(55,31,29,0);a.addiu(29,29,16);a.jr()
     data=a.finish();assert len(data)<=SINGLE-VALID;return data
@@ -401,8 +405,8 @@ def projectile_code():
     data=a.finish();assert len(data)<=SHOT_WORKER-PROJECTILE;return data
 
 
-def pieces():
-    payloads=[(GATE,gate_code()),(VALID,valid_code()),(SINGLE,single_code()),
+def pieces(friendly=False):
+    payloads=[(GATE,gate_code()),(VALID,valid_code(friendly)),(SINGLE,single_code()),
               (RESOLVE,resolve_code()),(COLLISION,collision_code()),
               (GATHER,gather_code()),(CANCEL,cancel_code()),(DAMAGE,damage_code()),
               (PROJECTILE,projectile_code()),(SHOT_WORKER,shot_worker_code()),
@@ -424,10 +428,16 @@ def originals():
                 (p,NATIVE(p,4)) for p,_,_ in CALL_HOOKS]
 
 
+def installed_friendly(ram):
+    """The installed contact predicate is the friendly-fire one (battle_rules)."""
+    friendly=valid_code(True)
+    return ram[VALID:VALID+len(friendly)]==friendly
+
+
 def installed_pieces(ram):
     """Canonical contact program plus an exact optional counter-pair layer."""
     import vanish_pair_guard
-    return list((dict(pieces()) | dict(vanish_pair_guard.overlay(ram))).items())
+    return list((dict(pieces(installed_friendly(ram))) | dict(vanish_pair_guard.overlay(ram))).items())
 
 
 def validate(ram,manager,count):
@@ -476,7 +486,7 @@ def prior_manifest(ram,builder):
     return dict(result,blocks=blocks)
 
 
-def build_memory(ram,source='<prepared>'):
+def build_memory(ram,source='<prepared>',friendly=False):
     if len(ram)!=0x8000000:raise ValueError('Multi-contact requires 128 MiB captured RAM')
     u=lambda p:struct.unpack_from('<I',ram,p)[0]
     manager,count=u(core.ACTORS),u(core.MODE+4)
@@ -502,7 +512,7 @@ def build_memory(ram,source='<prepared>'):
             raise ValueError('Invalid multi-contact actor/model')
     header=bytearray(max(0x120,0x100+4*count));struct.pack_into('<3I',header,0,MAGIC,manager,count)
     struct.pack_into('<'+'I'*count,header,0x100,*actors)
-    blocks=pieces()+[(CONTROL,bytes(header))]
+    blocks=pieces(friendly)+[(CONTROL,bytes(header))]
     return dict(serial=SERIAL,crc=CRC,source=str(source),control=CONTROL,
                 status='MULTI-OPPONENT NATIVE CONTACTS; LIVE VALIDATION REQUIRED',
                 blocks=[dict(address=p,expected_hex=ram[p:p+len(b)].hex(),data_hex=b.hex()) for p,b in blocks])

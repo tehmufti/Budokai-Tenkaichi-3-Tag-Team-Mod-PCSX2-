@@ -757,6 +757,16 @@ def lines_combo(ctx, v):
 _combo_scene = scene_text(lines_combo)
 
 
+def scene_message(ctx, v):
+    """The mod's messages (the revival prompt shown): in their usual place, or under the health bar at the top
+    left (hud_message_place)."""
+    lines = [(localization.tr('REVIVING TEAMMATE (1 BLAST STOCK)', ctx.game), abgr(0x80A0FFFF)[:3], 1)]
+    if v.get('hud_message_position', 'usual') == 'under_health_bar':
+        ctx.caption_lines(lines, cell=44, x=24, y=24)
+    else:
+        ctx.caption_lines(lines, cell=44)
+
+
 def lines_owner(ctx, v):
     return [('FUSED - PLAYER 1 HAS CONTROL', abgr(0x80D0FFFF)[:3], 1)]
 
@@ -1049,6 +1059,8 @@ SPECS = {
                            {'show_kill_feed': True}),
     'show_kill_score': Spec(('show_kill_score', 'language'), scene_text(lines_kills), 'sky',
                             _off('show_kill_score'), {'show_kill_score': True}),
+    'hud_message_position': Spec(('hud_message_position', 'language'), scene_message, 'sky',
+                                 lambda v: None, {}),
     'lockoff_target_hud': Spec(('lockoff_target_hud', 'show_native_hud', 'show_hud_portraits'), scene_lockoff, 'sky',
                                _all(_hud_on, _lockoff), {'show_native_hud': True}, _lockoff_chip),
     'lockon_target_marker': Spec(('lockon_target_marker', 'lockon_target_style', 'lockon_target_look'), scene_marker,

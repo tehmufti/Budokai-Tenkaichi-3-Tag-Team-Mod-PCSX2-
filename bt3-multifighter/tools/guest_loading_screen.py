@@ -237,9 +237,11 @@ def is_v4(layers):
 
 
 def descriptor_for(layers,progress):
-    """The descriptor of a v4 picture at one progress value (digits from the atlas table)."""
+    """The descriptor of a v4 picture at one progress value (digits from the atlas table). The plain loading
+    screen (loading_style) keeps the picture and the gauge and leaves the moving lights out."""
     import loading_art_v4
-    return protocol.encode_lights(layers,progress,loading_art_v4.gauge_digits(progress))
+    import loading_style
+    return protocol.encode_lights(loading_style.applied(layers),progress,loading_art_v4.gauge_digits(progress))
 
 
 def layer_packets(layers):

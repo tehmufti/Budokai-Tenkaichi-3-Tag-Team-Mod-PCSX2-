@@ -53,6 +53,10 @@ class ConsentTests(unittest.TestCase):
         c.tick(fs,[0]);self.assertEqual(c.tick(fs),(0,2,1,'mixed'))
         c.finish();self.assertIsNone(c.active)
 
+    def test_cpu_partner_locked_on_a_bystander_still_joins_on_the_inviters_target(self):
+        c=self.ready();fs=fighters();fs[2]=replace(fs[2],cpu=True,target=3)
+        c.tick(fs,[0]);self.assertEqual(c.tick(fs)[:3],(0,2,1))
+
     def test_cpu_initiates_from_native_ultimate_decision_but_human_must_accept(self):
         c=self.ready();fs=fighters();fs[0]=replace(fs[0],cpu=True)
         for _ in range(5):c.tick(fs)
@@ -142,6 +146,23 @@ class ConsentTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from('<I',changed,offset)[0],1)
         self.assertEqual(original[:offset],changed[:offset])
         self.assertEqual(original[offset+4:],changed[offset+4:])
+
+    def test_charge_entry_exit_clip_starts_and_keeps_offer_without_hit_note(self):
+        import tag_options as opt
+        from test_tag_team_rush_guest import ACTORS,frame,machine,meter
+        c=machine()
+        c.w(ACTORS[0]+2376,55);c.w(ACTORS[0]+2420,54);c.w(ACTORS[0]+2424,52)
+        frame(c,[0])
+        self.assertEqual(c.u(meter(0,'inviter')),0)
+        self.assertEqual((c.u(opt.ROWS+opt.R['msg_ticks']),c.u(opt.ROWS+opt.R['msg_kind'])),(0,0))
+        c.w(ACTORS[0]+2420,52);c.w(ACTORS[0]+2424,54)
+        frame(c)
+        self.assertEqual(c.u(meter(0,'inviter')),0)
+        self.assertEqual((c.u(opt.ROWS+opt.R['msg_ticks']),c.u(opt.ROWS+opt.R['msg_kind'])),(0,0))
+        c.w(ACTORS[0]+2420,54);c.w(ACTORS[0]+2424,54)
+        frame(c,[2])
+        self.assertEqual(c.calls,[(0,2,1)])
+        self.assertEqual((c.u(opt.ROWS+opt.R['msg_ticks']),c.u(opt.ROWS+opt.R['msg_kind'])),(0,0))
 
 
 if __name__=='__main__':unittest.main()

@@ -270,12 +270,15 @@ def select_code(plan):
 # the row, so no other reader sees a synthetic event.
 NATIVE_SPAWN, NATIVE_UPDATE, NATIVE_DTOR = 0x06EC4000, 0x06EC5000, 0x06EC6000
 NATIVE_IGNITE, NATIVE_STOP, NATIVE_CLASS = 0x06EC6400, 0x06EC6800, 0x06EC6C00
-NSTATE, NSTATE_END = 0x06EC7000, 0x06EC7300
-NRECORD, NMETA = NSTATE+0x100, NSTATE+0x180
+OWN_SLOTS = 0x06EC3000
+NSTATE, NSTATE_STRIDE = 0x06EC7000, 0x300
+NSTATE_END = NSTATE + 2 * NSTATE_STRIDE
+NRECORD_OFF, NMETA_OFF = 0x100, 0x180
+NRECORD, NMETA = NSTATE + NRECORD_OFF, NSTATE + NMETA_OFF
 NMAGIC = 0x53424E31
 N = dict(magic=0, node=4, body=8, manager=12, count=16, source=20, source_model=24, model_id=28,
          target=32, target_model=36, target_id=40, stage=44, wait=48, fire=52, ticks=56,
-         stop_calls=60, aimed=64, row=68, pool=72, desc=76, refused=80, last_bits=84)
+         stop_calls=60, aimed=64, row=68, pool=72, desc=76, refused=80, last_bits=84, slot=88)
 SLOT, RECORD_SIZE, ROW_MODELS = 4, 80, 12
 SBC_META_ID = 0x04000129
 # Native SBC event sequence (live poll of a real training SBC, Oct14):
@@ -284,6 +287,15 @@ STAGES = dict(charge=1, charging=2, flash=3, hold=4, fire=5, firing=6, end=7, en
 STAGE_BITS = {1: 2, 3: 0x40, 5: 4, 7: 8}
 FIRE_DELAY = 1
 STOP_FORCE = 6
+# Screen-size limit of a plan's native beam (glare): while a plan plays, the beam's draw scale (body +0x0C, what
+# every emitter of the beam spawns its sprites and ribbons with) is multiplied by max(GLARE_FLOOR, min(1, d /
+# GLARE_NEAR)), where d is the scene camera's distance from the beam (the segment muzzle -> head). A beam seen from
+# GLARE_NEAR or further keeps its plan width; nearer, it shrinks with the distance, so its on-screen size stays what
+# it is at GLARE_NEAR, but never below GLARE_FLOOR of its own scale. 0 = no limit. The SSJ4 scenes never come nearer
+# than ~30, so they keep their look. NSTATE diagnostics (per role): +GLARE_DIAG d, the scale asked, the scale drawn.
+GLARE_NEAR, GLARE_FLOOR = 25., .15
+GLARE_DIAG = 0x60
+EYE = 720                 # tag_rush_camera.CAMERA +720: the private scene camera's eye (written by the plan camera)
 # Keep source addresses inert until code emission. Translated discs
 # can import the trainer while this feature is disabled; attempting
 # to emit it still requires every address to pass the regional map.
@@ -305,68 +317,122 @@ def native_route():
                 head=0x60, axis=0x30, scale=0xC)
 
 
-def _native_owned(a, node, body, fail):
-    """node is the current authenticated native SBC visual; body loaded."""
-    a.li(8, NSTATE); a.lw(9, 8, N['magic']); a.li(10, NMAGIC); a.branch(5, 9, 10, fail)
-    a.lw(9, 8, N['node']); a.branch(4, 9, 0, fail); a.branch(5, 9, node, fail)
+def own_slots_table(bt4=None):
+    """256-byte character -> slot (2..4) lookup for reviewed own-slot beams."""
+    import tag_beam_profiles
+    if bt4 is None:
+        from native_map import SERIAL
+        bt4 = SERIAL == 'SLUS-21978'
+    return bytes(
+        row['slot'] if row['mode'] == 'own' and row['slot'] in (2, 3, 4) else 0
+        for row in (tag_beam_profiles.profile(c, bt4=bt4) for c in range(256))
+    )
+
+
+def _state_for_row(a, row_reg, state_reg, fail):
+    import tag_rush_effects as fx
+    a.li(state_reg, NSTATE)
+    a.li(8, fx.ROWS); a.branch(4, row_reg, 8, fail + '_row_ok')
+    a.li(8, fx.ROWS + fx.STRIDE); a.branch(5, row_reg, 8, fail)
+    a.addiu(state_reg, state_reg, NSTATE_STRIDE)
+    a.label(fail + '_row_ok')
+
+
+def _state_for_node(a, node_reg, state_reg, fail, prefix='find'):
+    a.branch(4, node_reg, 0, fail)
+    for role in range(2):
+        a.li(state_reg, NSTATE + role * NSTATE_STRIDE)
+        a.lw(8, state_reg, N['magic']); a.li(9, NMAGIC); a.branch(5, 8, 9, f'{prefix}_next{role}')
+        a.lw(8, state_reg, N['node']); a.branch(4, 8, node_reg, f'{prefix}_found')
+        a.label(f'{prefix}_next{role}')
+    a.jump(fail)
+    a.label(f'{prefix}_found')
+
+
+def _native_owned(a, state_reg, node, body, fail):
+    """node is an authenticated live native visual for state_reg; body loaded."""
+    a.lw(9, state_reg, N['magic']); a.li(10, NMAGIC); a.branch(5, 9, 10, fail)
+    a.lw(9, state_reg, N['node']); a.branch(4, 9, 0, fail); a.branch(5, 9, node, fail)
     full.pointer(a, node, 64, fail); a.lw(9, node, 40); a.li(10, NATIVE_CLASS); a.branch(5, 9, 10, fail)
-    a.lw(body, node, 56); a.li(8, NSTATE); a.lw(9, 8, N['body']); a.branch(5, 9, body, fail)
+    a.lw(body, node, 56); a.lw(9, state_reg, N['body']); a.branch(5, 9, body, fail)
     full.pointer(a, body, 0x5C0, fail)
 
 
 def native_spawn_code():
-    """a0 owned effect row, a1 charging -> v0 one native SBC visual started.
+    """a0 owned effect row, a1 charging -> v0 one native family0 visual started.
 
-    Refuses before any allocation unless the row's source is an actual loaded
-    Early/End Piccolo whose own slot4 record still names the reviewed family0
-    Special Beam Cannon metadata, its persistent family node and child pool.
-    The native record and metadata are copied privately; 14B9B0's metadata
-    writes are reproduced on the copy from the same native blast getters.
+    Refuses before any allocation unless OWN_SLOTS names a reviewed own slot
+    (2..4) for the row's source character and RECORD_OF(model_id, slot) still
+    names family0 continuous-beam metadata (meta+13 == 0), persistent KIND0
+    init class (0x2C38C8), child pool and valid script pointers. The native
+    record and metadata are copied into this role's private state; 14B9B0's
+    metadata writes are reproduced on the copy with hit flags cleared so the
+    visual never adds gameplay collision records.
     """
     import tag_rush_effects as fx
     a = Assembler(NATIVE_SPAWN); tag.save(a); a.move(19, 4); a.move(20, 5)
-    _receipt(a, 'no'); a.li(21, NSTATE)
+    _receipt(a, 'no'); _state_for_row(a, 19, 21, 'no')
     a.lw(8, 21, N['magic']); a.li(9, NMAGIC); a.branch(5, 8, 9, 'free')
     a.lw(8, 21, N['node']); a.branch(5, 8, 0, 'no')
     a.label('free')
-    a.li(8, fx.ROWS); a.branch(4, 19, 8, 'row'); a.li(8, fx.ROWS+fx.STRIDE); a.branch(5, 19, 8, 'no')
-    a.label('row'); fx.identity(a, 19, 'no')
+    fx.identity(a, 19, 'no')
+    a.lw(8, 19, fx.R['source_character'])
+    a.i(11, 9, 8, 256); a.branch(4, 9, 0, 'no')
+    # A plan beam that names its technique slot (tag_plan_json "technique_slot": the plan player's beam_aim spot
+    # word bits 25..27 for this row's role) plays that slot of the source fighter; every other beam: OWN_SLOTS.
+    import tag_plan_engine as engine
+    a.li(10, engine.STATE); a.lw(11, 10, engine.E['magic']); a.li(12, engine.MAGIC); a.branch(5, 11, 12, 'own_slot')
+    a.li(9, fx.ROWS); a.r(0x23, 9, 19, 9); a.r(2, 9, 0, 9, 12); a.i(11, 11, 9, 2); a.branch(4, 11, 0, 'own_slot')
+    a.r(0, 9, 0, 9, 5); a.r(0x21, 9, 9, 10); a.lw(11, 9, engine.E['aim']+engine.AIM['set']); a.branch(4, 11, 0, 'own_slot')
+    a.lw(11, 9, engine.E['aim']+engine.AIM['spot']); a.r(2, 11, 0, 11, 25); a.i(12, 11, 11, 7)
+    a.branch(4, 11, 0, 'own_slot'); a.move(8, 11); a.jump('slot_named')
+    a.label('own_slot')
+    a.li(9, OWN_SLOTS); a.r(0x21, 8, 8, 9); a.i(36, 8, 8, 0)
+    a.label('slot_named')
+    a.i(11, 9, 8, 2); a.branch(5, 9, 0, 'no')
+    a.i(11, 9, 8, 5); a.branch(4, 9, 0, 'no')
+    a.sw(8, 21, N['slot'])
     a.lw(22, 19, fx.R['source']); a.lw(23, 19, fx.R['source_model'])
-    a.lw(8, 23, 12); a.li(9, 22); a.branch(4, 8, 9, 'piccolo'); a.li(9, 23); a.branch(5, 8, 9, 'no')
-    a.label('piccolo'); a.lw(17, 23, 16); a.i(11, 8, 17, ROW_MODELS); a.branch(4, 8, 0, 'no')
-    a.move(4, 17); a.li(5, SLOT); a.call(RECORD_OF()); a.move(18, 2); full.pointer(a, 18, RECORD_SIZE, 'no')
+    a.lw(17, 23, 16); a.i(11, 8, 17, ROW_MODELS); a.branch(4, 8, 0, 'no')
+    a.move(4, 17); a.lw(5, 21, N['slot']); a.call(RECORD_OF()); a.move(18, 2); full.pointer(a, 18, RECORD_SIZE, 'no')
     a.lw(24, 18, 0x24); full.pointer(a, 24, META_SIZE, 'no')
-    a.lw(8, 24, 0x3C); a.li(9, SBC_META_ID); a.branch(5, 8, 9, 'no')
     a.i(32, 8, 24, 13); a.branch(5, 8, 0, 'no')
     a.lw(30, 18, 0x28); full.pointer(a, 30, 64, 'no')
     a.lw(8, 30, 40); a.li(9, KIND0_INIT_CLASS()); a.branch(5, 8, 9, 'no')
     a.lw(25, 30, 0x24); full.pointer(a, 25, 32, 'no'); a.lw(8, 25); a.branch(5, 8, 30, 'no')
     a.lw(9, 30, 56); full.pointer(a, 9, 0x330, 'no', temp=10, test=11)
-    a.lw(10, 9, 4); a.branch(4, 10, 0, 'no')
-    for off, delta in ((8, 64), (12, 320)):
-        a.lw(11, 9, off); a.addiu(12, 10, delta); a.branch(5, 11, 12, 'no')
+    a.lw(10, 9, 4); full.pointer(a, 10, 64, 'no', temp=11, test=12)
+    a.lw(11, 9, 8); a.addiu(12, 10, 64); a.branch(5, 11, 12, 'no')
+    a.i(36, 12, 10, 4); a.branch(4, 12, 0, 'no'); a.i(11, 13, 12, 20); a.branch(4, 13, 0, 'no')
+    a.r(0, 12, 0, 12, 5); a.r(0x21, 12, 11, 12)
+    a.lw(11, 9, 12); a.branch(5, 11, 12, 'no')
     a.addiu(9, 9, 4); a.sw(9, 21, N['desc']); a.sw(25, 21, N['pool'])
     # Private copies: the shared slot record/metadata are never written.
-    a.move(8, 24); a.li(9, NMETA); _copy(a, 8, 9, META_SIZE, 'copy_meta')
-    a.move(8, 18); a.li(9, NRECORD); _copy(a, 8, 9, RECORD_SIZE, 'copy_record')
+    a.move(8, 24); a.li(9, NMETA_OFF); a.r(0x21, 9, 21, 9); _copy(a, 8, 9, META_SIZE, 'copy_meta')
+    a.move(8, 18); a.li(9, NRECORD_OFF); a.r(0x21, 9, 21, 9); _copy(a, 8, 9, RECORD_SIZE, 'copy_record')
     a.move(4, 22); a.call(CHARACTER()); full.pointer(a, 2, 0xA28, 'no'); a.lw(8, 2, 0xA24); a.sw(8, 21, 0x108)
     for getter, off in ((SPECIAL_A, 0x10C), (SPECIAL_DURATION, 0x110), (SPECIAL_SPEED, 0x114), (SPECIAL_HOMING, 0x118)):
-        a.move(4, 22); a.li(5, SLOT); a.call(getter()); a.i(57, 0, 21, off)
+        a.move(4, 22); a.lw(5, 21, N['slot']); a.call(getter()); a.i(57, 0, 21, off)
     fx.finite(a, 21, (0x10C, 0x110, 0x114, 0x118), 'no')
     for off, low, high in ((0x110, 0., 100.), (0x114, 0., 10000.)):
         a.i(49, 0, 21, off); fp.fconst(a, 1, low); fp.fop(a, 0x34, 0, 1, 0); a.branch(17, 8, 0, 'no')
         fp.fconst(a, 1, high); fp.fop(a, 0x34, 0, 0, 1); a.branch(17, 8, 0, 'no')
-    a.sw(17, 21, 0x100); a.li(8, SLOT); a.sw(8, 21, 0x104); a.li(8, NMETA); a.sw(8, 21, 0x124)
+    a.sw(17, 21, 0x100); a.lw(8, 21, N['slot']); a.sw(8, 21, 0x104)
+    a.li(8, NMETA_OFF); a.r(0x21, 8, 21, 8); a.sw(8, 21, 0x124)
     a.sw(30, 21, 0x128)
     for off in range(0x130, 0x150, 4): a.sw(0, 21, off)
     # 14B9B0: metadata+0x28 = duration*30 (60 without its own clock),
-    # +0x34 = speed, +0x38 = homing. +0xC selects the record's aim cache.
+    # +0x34 = speed, +0x38 = homing (0 so beams stay aimed at the tag target),
+    # +0x3C bit 0 cleared so no native EftHit record is added, +0xC = 1 aim cache.
     a.i(49, 0, 21, 0x110); fp.fconst(a, 1, 30.); fp.fop(a, 2, 0, 0, 1); fp.fop(a, 0x24, 1, 0)
     a.i(57, 1, 21, 0x180+0x28); a.i(32, 8, 21, 0x180+4); a.branch(5, 8, 0, 'own_clock')
     a.li(8, 60); a.sw(8, 21, 0x180+0x28)
     a.label('own_clock')
-    for src, dst in ((0x114, 0x34), (0x118, 0x38)): a.lw(8, 21, src); a.sw(8, 21, 0x180+dst)
+    a.lw(8, 21, 0x114); a.sw(8, 21, 0x180+0x34)
+    a.sw(0, 21, 0x180+0x38)
+    a.lw(8, 21, 0x180+0x3C); a.li(9, 0xFFFFFFFE); a.r(0x24, 8, 8, 9); a.sw(8, 21, 0x180+0x3C)
     a.li(8, 1); a.i(40, 8, 21, 0x180+12)
+    a.move(4, 19); a.call(fx.GEOMETRY); a.branch(4, 2, 0, 'no')
     # Receipts before allocation: the constructor runs inside the allocator.
     a.sw(0, 21, N['magic']); a.sw(0, 21, N['node']); a.sw(0, 21, N['body'])
     a.li(8, tag.CONTROL); a.lw(9, 8, tag.C['manager']); a.sw(9, 21, N['manager'])
@@ -377,20 +443,20 @@ def native_spawn_code():
     a.li(8, STAGES['charge']); a.sw(8, 21, N['stage']); a.r(0x2B, 8, 0, 20)
     a.i(14, 8, 8, 1); a.sw(8, 21, N['fire'])
     for key in ('wait', 'ticks', 'stop_calls', 'aimed', 'last_bits'): a.sw(0, 21, N[key])
-    a.move(4, 25); a.li(5, NATIVE_CLASS); a.li(6, NRECORD); a.call(ALLOCATE()); a.move(24, 2)
+    a.lw(4, 21, N['pool']); a.li(5, NATIVE_CLASS)
+    a.li(6, NRECORD_OFF); a.r(0x21, 6, 21, 6); a.call(ALLOCATE()); a.move(24, 2)
     a.branch(4, 24, 0, 'refused')
     full.pointer(a, 24, 64, 'unknown'); a.lw(8, 24, 40); a.li(9, NATIVE_CLASS); a.branch(5, 8, 9, 'unknown')
     a.lw(25, 24, 56); full.pointer(a, 25, 0x5C0, 'orphan')
-    a.lw(8, 25, 0x90); a.li(9, NRECORD); a.branch(5, 8, 9, 'orphan')
+    a.lw(8, 25, 0x90); a.li(9, NRECORD_OFF); a.r(0x21, 9, 21, 9); a.branch(5, 8, 9, 'orphan')
     a.lw(8, 25, 0x5B0); a.lw(9, 21, N['desc']); a.branch(5, 8, 9, 'orphan')
-    # A real SBC binds its charge and fire contexts from the move's own
-    # animation events (mask0x10000 -> bone31). The tag pose plays no such
-    # event, so 1513A0 would fall back to the torso: bind both phases to the
-    # row's authenticated firing hand before any event, as for every tag beam.
+    # Bind both phases to the row's authenticated firing hand/muzzle before any event.
     a.lw(8, 19, fx.R['source_bone']); a.sw(8, 21, N['last_bits'])
     for phase in (0, 1):
         a.addiu(4, 25, 0x360); a.li(5, phase); a.lw(6, 21, N['last_bits']); a.move(7, 0); a.call(A(0x1517A0))
     a.sw(0, 21, N['last_bits'])
+    for off in (0, 4, 8, 12):
+        a.lw(8, 19, fx.SOURCE + off); a.sw(8, 25, 0x3C0 + off)
     a.sw(24, 21, N['node']); a.sw(25, 21, N['body']); a.li(8, NMAGIC); a.sw(8, 21, N['magic'])
     a.li(2, 1); a.jump('done')
     # Our class retires only through its own destructor; a refused receipt
@@ -402,16 +468,53 @@ def native_spawn_code():
     data = a.finish(); assert NATIVE_SPAWN+len(data) <= NATIVE_UPDATE, len(data); return data
 
 
+def _glare_cap(a, state, body, row):
+    """f0 = the draw scale asked -> f0 limited by the camera's distance from the beam (GLARE_NEAR). Uses t4 (r12) and
+    f2..f12 only; the role's NSTATE diagnostics are written whether or not the limit is on."""
+    import tag_rush_effects as fx
+    import tag_rush_camera as camera
+    near, floor = GLARE_NEAR, GLARE_FLOOR
+    a.li(12, camera.CAMERA+EYE)
+    for k, off in enumerate((0, 4, 8)):
+        a.i(49, 2+k, row, fx.SOURCE+off)                                  # P: the muzzle
+        a.i(49, 5+k, body, 0x60+off); fp.fop(a, 1, 5+k, 5+k, 2+k)         # v = head - P
+        a.i(49, 8+k, 12, off); fp.fop(a, 1, 8+k, 8+k, 2+k)                 # w = eye - P
+    fp.fop(a, 2, 11, 5, 5); fp.fop(a, 2, 12, 6, 6); fp.fop(a, 0, 11, 11, 12); fp.fop(a, 2, 12, 7, 7)
+    fp.fop(a, 0, 11, 11, 12)                                              # f11 = v.v
+    fp.fop(a, 2, 12, 8, 5); fp.fop(a, 2, 2, 9, 6); fp.fop(a, 0, 12, 12, 2); fp.fop(a, 2, 2, 10, 7)
+    fp.fop(a, 0, 12, 12, 2)                                               # f12 = w.v
+    fp.fconst(a, 2, 0., temp=12); fp.fconst(a, 4, 0., temp=12); fp.fconst(a, 3, .001, temp=12)
+    fp.fop(a, 0x34, 0, 11, 3); a.branch(17, 8, 1, 'glare_t')              # a muzzle-only beam: t = 0
+    fp.fop(a, 3, 4, 12, 11)
+    fp.fop(a, 0x34, 0, 4, 2); a.branch(17, 8, 0, 'glare_lo'); fp.fop(a, 6, 4, 2)
+    a.label('glare_lo'); fp.fconst(a, 3, 1., temp=12)
+    fp.fop(a, 0x34, 0, 3, 4); a.branch(17, 8, 0, 'glare_t'); fp.fop(a, 6, 4, 3)
+    a.label('glare_t')                                                    # f4 = t in 0..1
+    for k in range(3): fp.fop(a, 2, 2, 4, 5+k); fp.fop(a, 1, 8+k, 8+k, 2)
+    fp.fop(a, 2, 11, 8, 8); fp.fop(a, 2, 12, 9, 9); fp.fop(a, 0, 11, 11, 12); fp.fop(a, 2, 12, 10, 10)
+    fp.fop(a, 0, 11, 11, 12); fp.fop(a, 4, 11, 11, 11)                    # f11 = d
+    a.i(57, 11, state, GLARE_DIAG); a.i(57, 0, state, GLARE_DIAG+4)
+    if near > 0:
+        fp.fconst(a, 12, 1./near, temp=12); fp.fop(a, 2, 12, 11, 12); fp.fconst(a, 2, floor, temp=12)
+        fp.fop(a, 0x34, 0, 12, 2); a.branch(17, 8, 0, 'glare_floor'); fp.fop(a, 6, 12, 2)
+        a.label('glare_floor'); fp.fconst(a, 3, 1., temp=12)                # f12 = max(floor, d / near)
+        fp.fop(a, 0x34, 0, 12, 3); a.branch(17, 8, 0, 'glare_keep'); fp.fop(a, 2, 0, 0, 12)
+        a.label('glare_keep')
+    a.i(57, 0, state, GLARE_DIAG+8)
+
+
 def native_update_code():
-    """Class update a0 node: deliver this stage's native event, run 155C60.
+    """Class update a0 node: update live geometry/aim/scale, deliver native event, run 155C60.
 
     The event row word is replaced only around the native call. A stale,
     replaced or unauthenticated node of this class is retired natively.
     """
     import tag_rush_effects as fx
+    import tag_plan_engine as engine
     import opponent_events as events
-    a = Assembler(NATIVE_UPDATE); tag.save(a); a.move(16, 4); a.li(17, NSTATE)
-    _native_owned(a, 16, 18, 'orphan')
+    a = Assembler(NATIVE_UPDATE); tag.save(a); a.move(16, 4)
+    _state_for_node(a, 16, 17, 'orphan')
+    _native_owned(a, 17, 16, 18, 'orphan')
     a.lw(8, 17, N['manager']); a.lw(9, 28, -22364); a.branch(5, 8, 9, 'orphan')
     a.lw(8, 17, N['count']); a.li(9, tag.CONTROL); a.lw(9, 9, tag.C['count']); a.branch(5, 8, 9, 'orphan')
     for actor, model, mid in (('source', 'source_model', 'model_id'), ('target', 'target_model', 'target_id')):
@@ -429,26 +532,72 @@ def native_update_code():
     a.label('bits'); a.move(20, 0)
     for stage, bits in STAGE_BITS.items():
         a.li(9, stage); a.branch(5, 8, 9, f'not{stage}'); a.li(20, bits); a.label(f'not{stage}')
-    a.li(9, STAGES['fire']); a.branch(5, 8, 9, 'row')
-    a.lw(9, 17, N['aimed']); a.branch(5, 9, 0, 'row')
-    # Aim cache for 130DD8: from the object's own fire-hand context point
-    # (+0x3C0, which 155C60 copies to the beam source +0x50 when it fires)
-    # to the victim's torso17, so the drill passes through the held pair.
-    for off in (0, 4, 8, 12): a.lw(8, 18, 0x3C0+off); a.sw(8, 29, 0x300+off)
-    a.lw(4, 17, N['target_id']); a.li(5, 17); a.addiu(6, 29, 0x310); a.call(fx.BONE)
-    fx.bounded_point(a, 29, (0x300, 0x304, 0x308, 0x310, 0x314, 0x318), 'row')
-    fp.fconst(a, 3, 0.)
+    # Refresh live muzzle/target from fx.ROWS via fx.GEOMETRY / BEAMGEO while active.
+    a.li(9, STAGES['end']); a.r(0x2B, 9, 8, 9); a.branch(4, 9, 0, 'row')
+    a.lw(22, 17, N['row'])
+    a.li(9, fx.ROWS); a.branch(4, 22, 9, 'geo_row')
+    a.li(9, fx.ROWS + fx.STRIDE); a.branch(5, 22, 9, 'row')
+    a.label('geo_row')
+    a.move(4, 22); a.call(fx.GEOMETRY); a.branch(4, 2, 0, 'row')
+    for off in (0, 4, 8, 12):
+        a.lw(8, 22, fx.SOURCE + off); a.sw(8, 18, 0x3C0 + off)
+    a.lw(8, 17, N['stage']); a.li(9, STAGES['fire'] + 1); a.r(0x2B, 9, 8, 9); a.branch(4, 9, 0, 'scale_check')
     for off in (0, 4, 8):
-        a.i(49, 0, 29, 0x310+off); a.i(49, 1, 29, 0x300+off); fp.fop(a, 1, 0, 0, 1)
-        a.i(57, 0, 29, 0x320+off); fp.fop(a, 2, 0, 0, 0); fp.fop(a, 0, 3, 3, 0)
-    fp.fconst(a, 1, .0001); fp.fop(a, 0x34, 0, 1, 3); a.branch(17, 8, 0, 'row')
-    fp.fop(a, 4, 3, 3, 3)
+        a.lw(9, 22, fx.DIRECTION + off); a.sw(9, 17, NRECORD_OFF + 0x30 + off)
+    a.sw(0, 17, NRECORD_OFF + 0x3C)
+    a.lw(9, 17, NRECORD_OFF + 0x40); a.i(13, 9, 9, 2); a.sw(9, 17, NRECORD_OFF + 0x40)
+    a.li(9, 1); a.sw(9, 17, N['aimed'])
+    a.label('scale_check')
+    a.li(9, STAGES['fire']); a.r(0x2B, 9, 8, 9); a.branch(5, 9, 0, 'row')
+    # Bypass EftAim_GetDirKeep's 60-degree horizontal clamp on steep plan aims:
+    # enter state 2 with live fx.SOURCE, fx.DIRECTION, and w->vel = dir * speed.
+    for off in (0, 4, 8, 12):
+        a.lw(9, 22, fx.SOURCE + off); a.sw(9, 18, 0x50 + off)
+        a.lw(10, 22, fx.DIRECTION + off); a.sw(10, 18, 0x30 + off)
+    a.li(9, engine.STATE); a.lw(10, 9, engine.E['magic']); a.li(11, engine.MAGIC)
+    a.branch(5, 10, 11, 'apply_vel')
+    a.li(10, fx.ROWS); a.r(0x23, 10, 22, 10); a.r(2, 10, 0, 10, 12)
+    a.r(0, 11, 0, 10, 4); a.r(0x21, 11, 9, 11); a.lw(11, 11, engine.E['scale'])
+    a.branch(4, 11, 0, 'apply_vel')
+    fp.mtc1(a, 11, 1); a.i(49, 0, 18, 8); fp.fop(a, 2, 0, 0, 1)
+    _glare_cap(a, 17, 18, 22)
+    a.i(57, 0, 18, 12)
+    a.label('apply_vel')
+    a.i(49, 0, 18, 4)
     for off in (0, 4, 8):
-        a.i(49, 0, 29, 0x320+off); fp.fop(a, 3, 0, 0, 3); a.i(57, 0, 29, 0x320+off)
-    fx.finite(a, 29, (0x320, 0x324, 0x328), 'row')
-    for off in (0, 4, 8): a.lw(8, 29, 0x320+off); a.sw(8, 17, 0x130+off)
-    a.sw(0, 17, 0x13C); a.lw(8, 17, 0x140); a.i(13, 8, 8, 2); a.sw(8, 17, 0x140)
-    a.li(8, 1); a.sw(8, 17, N['aimed'])
+        a.i(49, 1, 18, 0x30 + off); fp.fop(a, 2, 1, 1, 0); a.i(57, 1, 18, 0x80 + off)
+    a.sw(0, 18, 0x8C)
+    a.li(9, STAGES['fire']); a.branch(5, 8, 9, 'check_hold')
+    a.li(9, 2); a.i(40, 9, 16, 1)
+    a.li(11, 0x50); a.lw(9, 18, 0); a.li(10, ~0x20 & 0xFFFFFFFF); a.r(0x24, 9, 9, 10); a.r(0x25, 9, 9, 11); a.sw(9, 18, 0)
+    for off in (0, 4, 8, 12):
+        a.lw(9, 22, fx.SOURCE + off); a.sw(9, 18, 0x60 + off); a.sw(9, 18, 0x70 + off)
+    a.jump('row')
+    a.label('check_hold')
+    a.li(9, STAGES['ended']); a.r(0x2B, 9, 8, 9); a.branch(4, 9, 0, 'row')
+    a.li(9, engine.STATE); a.lw(10, 9, engine.E['magic']); a.li(11, engine.MAGIC); a.branch(5, 10, 11, 'row')
+    a.li(10, fx.ROWS); a.r(0x23, 10, 22, 10); a.r(2, 10, 0, 10, 12)
+    a.r(0, 10, 0, 10, 5); a.r(0x21, 9, 9, 10)
+    a.lw(10, 9, engine.E['aim'] + engine.AIM['set']); a.branch(4, 10, 0, 'row')
+    a.lw(10, 9, engine.E['aim'] + engine.AIM['through']); a.branch(5, 10, 0, 'row')
+    a.lw(9, 18, 0); a.i(12, 10, 9, 0x20); a.branch(5, 10, 0, 'hold_target')
+    fp.fconst(a, 0, 0.); fp.fconst(a, 4, 0.)
+    for off in (0, 4, 8):
+        a.i(49, 1, 22, fx.TARGET + off); a.i(49, 2, 22, fx.SOURCE + off); fp.fop(a, 1, 1, 1, 2)
+        a.i(49, 3, 22, fx.DIRECTION + off); fp.fop(a, 2, 1, 1, 3); fp.fop(a, 0, 0, 0, 1)
+        a.i(49, 1, 18, 0x60 + off); a.i(49, 2, 18, 0x80 + off); fp.fop(a, 0, 1, 1, 2)
+        a.i(49, 2, 22, fx.SOURCE + off); fp.fop(a, 1, 1, 1, 2)
+        fp.fop(a, 2, 1, 1, 3); fp.fop(a, 0, 4, 4, 1)
+    fp.fop(a, 0x34, 0, 4, 0); a.branch(17, 8, 1, 'clear_hold')
+    a.label('hold_target')
+    for off in (0, 4, 8, 12):
+        a.lw(9, 18, 0x60 + off); a.sw(9, 18, 0x70 + off)
+        a.lw(9, 22, fx.TARGET + off); a.sw(9, 18, 0x60 + off)
+        if off < 12: a.sw(9, 16, 0x10 + off)
+    a.li(9, 0x3F800000); a.sw(9, 16, 0x1C)
+    a.lw(9, 18, 0); a.i(13, 9, 9, 0x20); a.sw(9, 18, 0); a.jump('row')
+    a.label('clear_hold')
+    a.lw(9, 18, 0); a.li(10, ~0x20 & 0xFFFFFFFF); a.r(0x24, 9, 9, 10); a.sw(9, 18, 0)
     a.label('row'); a.lw(8, 28, -22644); full.pointer(a, 8, 12, 'no_row', temp=9, test=10)
     a.lw(19, 8, 4); full.pointer(a, 19, 16*ROW_MODELS, 'no_row', temp=9, test=10)
     a.lw(9, 17, N['model_id']); a.i(11, 10, 9, 2); a.branch(5, 10, 0, 'row_ready')
@@ -477,50 +626,58 @@ def native_update_code():
 
 
 def native_dtor_code():
-    """Class destructor a0 node: 155C10's child cleanup, then our receipt.
+    """Class destructor a0 node: 155C10's child cleanup, then our role's receipt.
 
-    155C10 additionally sends the owner's action message0xA8 that ends a real
-    special move. Piccolo is posed by the tag scene, not that action, so the
-    message is not sent; his own state machine is never advanced from here.
+    155C10 additionally sends the owner's action message 0xA8 that ends a real
+    special move. Fighters are posed by the tag scene, not that action, so the
+    message is not sent; their own state machine is never advanced from here.
     """
     a = Assembler(NATIVE_DTOR); tag.save(a); a.move(16, 4)
     full.pointer(a, 16, 64, 'receipt'); a.lw(18, 16, 56); full.pointer(a, 18, 0x5C0, 'receipt')
     a.lw(4, 18, 0x5B0); full.pointer(a, 4, 0x330, 'receipt'); a.addiu(5, 18, 0x94); a.call(KIND0_FREE())
-    a.label('receipt'); a.li(17, NSTATE); a.lw(8, 17, N['node']); a.branch(5, 8, 16, 'done')
-    a.sw(0, 17, N['node']); a.sw(0, 17, N['body']); a.li(8, STAGES['ended']); a.sw(8, 17, N['stage'])
+    a.label('receipt')
+    for role in range(2):
+        a.li(17, NSTATE + role * NSTATE_STRIDE); a.lw(8, 17, N['node']); a.branch(5, 8, 16, f'next{role}')
+        a.sw(0, 17, N['node']); a.sw(0, 17, N['body']); a.li(8, STAGES['ended']); a.sw(8, 17, N['stage'])
+        a.label(f'next{role}')
     a.label('done'); tag.restore(a); a.jr()
     data = a.finish(); assert NATIVE_DTOR+len(data) <= NATIVE_IGNITE, len(data); return data
 
 
 def native_ignite_code():
-    """-> v0 fire requested on the live native SBC visual."""
-    a = Assembler(NATIVE_IGNITE); tag.save(a); a.li(17, NSTATE); a.lw(16, 17, N['node'])
-    _native_owned(a, 16, 18, 'no'); a.li(8, 1); a.sw(8, 17, N['fire']); a.li(2, 1); a.jump('done')
+    """a0 owned effect row -> v0 fire requested on that role's live native visual."""
+    a = Assembler(NATIVE_IGNITE); tag.save(a); a.move(19, 4); _state_for_row(a, 19, 17, 'no')
+    a.lw(16, 17, N['node']); _native_owned(a, 17, 16, 18, 'no')
+    a.li(8, 1); a.sw(8, 17, N['fire']); a.li(2, 1); a.jump('done')
     a.label('no'); a.move(2, 0); a.label('done'); tag.restore(a, 2); a.jr()
     data = a.finish(); assert NATIVE_IGNITE+len(data) <= NATIVE_STOP, len(data); return data
 
 
 def native_stop_code():
-    """-> v0 1 while our native SBC visual still exists, else0.
+    """-> v0 live native visual count (0..2) after requesting end on all active roles.
 
-    Requests the native end event; after STOP_FORCE requests the node is
+    Requests the native end event; after STOP_FORCE requests each node is
     retired natively. No gameplay gate is needed: cleanup must also finish
     after a battle gate closes. A stale receipt is simply withdrawn.
     """
-    a = Assembler(NATIVE_STOP); tag.save(a); a.li(17, NSTATE); a.lw(16, 17, N['node'])
-    a.branch(4, 16, 0, 'none'); _native_owned(a, 16, 18, 'stale')
+    a = Assembler(NATIVE_STOP); tag.save(a); a.move(19, 0); a.li(17, NSTATE); a.li(20, 2)
+    a.label('role')
+    a.lw(16, 17, N['node']); a.branch(4, 16, 0, 'next')
+    _native_owned(a, 17, 16, 18, 'stale')
     a.lw(8, 17, N['stage']); a.i(10, 9, 8, STAGES['end']); a.branch(4, 9, 0, 'requested')
     a.li(8, STAGES['end']); a.sw(8, 17, N['stage'])
     a.label('requested'); a.lw(8, 17, N['stop_calls']); a.addiu(8, 8, 1); a.sw(8, 17, N['stop_calls'])
     a.i(10, 9, 8, STOP_FORCE); a.branch(5, 9, 0, 'live'); a.move(4, 16); a.call(RETIRE())
-    a.label('live'); a.li(2, 1); a.jump('done')
+    a.label('live'); a.addiu(19, 19, 1); a.jump('next')
     a.label('stale'); a.sw(0, 17, N['node']); a.sw(0, 17, N['body'])
-    a.label('none'); a.move(2, 0); a.label('done'); tag.restore(a, 2); a.jr()
+    a.label('next'); a.addiu(17, 17, NSTATE_STRIDE); a.addiu(20, 20, -1); a.branch(5, 20, 0, 'role')
+    a.move(2, 19); tag.restore(a, 2); a.jr()
     data = a.finish(); assert NATIVE_STOP+len(data) <= NATIVE_CLASS, len(data); return data
 
 
-def native_pieces():
-    return [(NATIVE_SPAWN, native_spawn_code()), (NATIVE_UPDATE, native_update_code()),
+def native_pieces(bt4=None):
+    return [(OWN_SLOTS, own_slots_table(bt4)),
+            (NATIVE_SPAWN, native_spawn_code()), (NATIVE_UPDATE, native_update_code()),
             (NATIVE_DTOR, native_dtor_code()), (NATIVE_IGNITE, native_ignite_code()),
             (NATIVE_STOP, native_stop_code()),
             (NATIVE_CLASS, struct.pack('<3I', NATIVE_UPDATE, KIND0_CTOR(), NATIVE_DTOR)+bytes(4)),

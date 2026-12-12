@@ -115,7 +115,19 @@ TEXT = {
     'adv.port': {'en': 'Port (TCP and UDP)', 'es': 'Puerto (TCP y UDP)'},
     'adv.relay': {'en': 'Relay (IP:port, empty = none)', 'es': 'Relay (IP:puerto, vacío = ninguno)'},
     'adv.room': {'en': 'Relay room', 'es': 'Sala del relay'},
-    'adv.delay': {'en': 'Input delay (empty = automatic)', 'es': 'Retardo de entrada (vacío = automático)'},
+    'adv.delay': {'en': 'Input delay for rooms on Auto (empty = measured)',
+                  'es': 'Retardo de entrada en salas en Automático (vacío = medido)'},
+    'room.delay': {'en': 'Input delay', 'es': 'Retardo de entrada'},
+    'room.delay_auto': {'en': 'Auto (from the ping)', 'es': 'Automático (según el ping)'},
+    'room.delay_value': {'en': '{d} ({ms} ms)', 'es': '{d} ({ms} ms)'},
+    'room.delay_now': {'en': 'Every player plays with {d} updates of delay now (about {ms} ms).',
+                       'es': 'Todos juegan ahora con {d} actualizaciones de retardo (unos {ms} ms).'},
+    'room.delay_note': {'en': 'The host chooses it for everyone. Auto measures the ping; a larger delay keeps a '
+                              'slow or unsteady connection (a VPN, many players) smooth, a smaller one answers '
+                              'your buttons sooner.',
+                        'es': 'El anfitrión lo elige para todos. Automático mide el ping; un retardo mayor mantiene '
+                              'fluida una conexión lenta o inestable (una VPN, muchos jugadores), uno menor '
+                              'responde antes a tus botones.'},
     'adv.renderer': {'en': 'Renderer', 'es': 'Renderizador'},
     'adv.pad': {'en': 'Input device', 'es': 'Dispositivo de entrada'},
     'adv.pad.SDL-0': {'en': 'Controller 1', 'es': 'Mando 1'},
@@ -454,6 +466,14 @@ TEXT = {
 # Disc labels (the game's own Battle Settings and referees), identical in both languages.
 TIME_LABELS = {60: '60', 90: '90', 180: '180', 240: '240', 0: '∞'}
 COM_LABELS = ('Very Weak', 'Weak', 'Average', 'Strong', 'Very Strong')
+
+def com_labels(adapter, lang='en'):
+    """The five COM choices use the selected disc's difficulty indices."""
+    if str(adapter).startswith('bt4-'):
+        return ('Fácil', 'Normal', 'Difícil', 'Muy difícil', 'Z Hard') if lang == 'es' else \
+               ('Easy', 'Normal', 'Hard', 'Very Hard', 'Z Hard')
+    return COM_LABELS
+
 REFEREES = {'en': ('Ox King', 'Videl', 'Supreme Kai', 'Shenron', 'Announcer 1', 'Announcer 2', 'Announcer 3'),
             'es': ('Ox King', 'Videl', 'Supreme Kai', 'Shenron', 'Locutor 1', 'Locutor 2', 'Locutor 3')}
 ON_OFF = ('ON', 'OFF')
@@ -579,6 +599,25 @@ def detail(text, lang):
                 break
         out.append(part)
     return '; '.join(out)
+
+
+DELAY_MS = 33.4                              # one update of the game (kit_net.auto_delay's unit)
+
+
+def delay_ms(updates):
+    return int(round(int(updates) * DELAY_MS))
+
+
+def delay_label(value, lang='en'):
+    """The room's input delay choice as a lobby shows it: 'Auto (from the ping)' or '3 (100 ms)'."""
+    if type(value) is int and value >= 1:
+        return t('room.delay_value', lang, d=value, ms=delay_ms(value))
+    return t('room.delay_auto', lang)
+
+
+def delay_choices(lang='en', top=12):
+    """[(label, value)] of the room's input delay box: Auto, then 1..top."""
+    return [(delay_label('auto', lang), 'auto')] + [(delay_label(d, lang), d) for d in range(1, top + 1)]
 
 
 def rule_label(rule, lang):
@@ -786,6 +825,11 @@ TEXT.update({
     'rule.teams': {'en': 'Teams', 'es': 'Equipos'},
     'rule.mode': {'en': 'Battle', 'es': 'Combate'},
     'rule.bgm': {'en': 'Music', 'es': 'Música'},
+    'card.tag': {'en': 'Tag Attack with the same target — L2 + Triangle + Left',
+                 'es': 'Ataque en equipo con el mismo objetivo — L2 + Triángulo + Izquierda'},
+    'card.tag_second': {'en': 'or Right', 'es': 'o Derecha'},
+    'card.chase': {'en': 'Team Chase after a launch — Cross to chase, Triangle to finish',
+                   'es': 'Tras lanzar al rival — Cruz para perseguir, Triángulo para rematar'},
     'card.pause': {'en': 'No pause menu online', 'es': 'Sin menú de pausa en línea'},
     'fight.resync': {'en': 'Re-synchronizing a game…', 'es': 'Resincronizando una partida…'},
     'fight.stall': {'en': 'Waiting for another player…', 'es': 'Esperando a otro jugador…'},
@@ -861,6 +905,32 @@ def notice_text(key, lang, args):
         args['rule'] = rule_label(rule, lang)
         if rule == 'rule.start_in':
             args['value'] = t('room.start_hub' if args.get('value') == 'hub' else 'room.start_menu', lang)
+        if rule == 'room.delay':
+            args['value'] = delay_label(args.get('value'), lang)
         if rule == 'rule.bgm' and isinstance(args.get('value'), int):
             args['value'] = t('room.track', lang, n=args['value'] + 1)
     return t(key, lang, **args)
+
+
+# ---- player guide and display size (per PC) ---------------------------------------------------------------------------
+# The lobby's Advanced choices of this PC's display (kit_controller applies them): internal resolution, window size.
+RESOLUTIONS = ('default', '1', '2', '3', '4', '6')
+WINDOW_SIZES = ('default', '640x480', '960x720', '1280x960', '1440x1080', '1920x1080')
+TEXT.update({
+    's1.help': {'en': 'How to play online', 'es': 'Cómo jugar en línea'},
+    'help.close': {'en': 'Close', 'es': 'Cerrar'},
+    'adv.resolution': {'en': 'Resolution', 'es': 'Resolución'},
+    'adv.resolution.default': {'en': 'As set in PCSX2', 'es': 'Como en PCSX2'},
+    'adv.resolution.1': {'en': 'Native (PS2, fastest)', 'es': 'Nativa (PS2, la más rápida)'},
+    'adv.resolution.2': {'en': '2x (about 720p)', 'es': '2x (unos 720p)'},
+    'adv.resolution.3': {'en': '3x (about 1080p)', 'es': '3x (unos 1080p)'},
+    'adv.resolution.4': {'en': '4x (about 1440p)', 'es': '4x (unos 1440p)'},
+    'adv.resolution.6': {'en': '6x (about 4K)', 'es': '6x (unos 4K)'},
+    'adv.window': {'en': 'Window size', 'es': 'Tamaño de la ventana'},
+    'adv.window.default': {'en': 'Automatic (most of the screen)', 'es': 'Automático (casi toda la pantalla)'},
+    'adv.window.640x480': {'en': '640 x 480', 'es': '640 x 480'},
+    'adv.window.960x720': {'en': '960 x 720', 'es': '960 x 720'},
+    'adv.window.1280x960': {'en': '1280 x 960', 'es': '1280 x 960'},
+    'adv.window.1440x1080': {'en': '1440 x 1080', 'es': '1440 x 1080'},
+    'adv.window.1920x1080': {'en': '1920 x 1080', 'es': '1920 x 1080'},
+})

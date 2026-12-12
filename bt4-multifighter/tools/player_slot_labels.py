@@ -112,9 +112,16 @@ def code():
     a.label('found')
     # Tag Team Tournament roster draft: slots past the team size are not part of the team (no badge).
     import tag_tournament
+    import native_mode_menu
     a.li(8,tag_tournament.DRAFT);a.lw(9,8);a.li(10,tag_tournament.DRAFT_MAGIC);a.branch(5,9,10,'badge')
     a.i(36,9,8,16);a.r(0x2B,10,17,9);a.branch(4,10,0,'no_badge')
-    a.label('badge');a.r(0,8,0,16,2);a.r(0x21,8,8,16);a.r(0x21,8,8,17)
+    a.label('badge')
+    # Royal Rumble slot cap: hide unused slots beyond this side's human pick capacity.
+    a.li(8,teams.MENU);a.lw(9,8,native_mode_menu.RUMBLE_CAP_VALID);a.branch(4,9,0,'badge_draw')
+    a.lw(10,8,guard.CHOICE);a.branch(5,9,10,'badge_draw')
+    a.li(8,teams.MENU+native_mode_menu.RUMBLE_CAP_ROWS);a.r(0x21,8,8,16);a.i(36,9,8,0)
+    a.r(0x2B,10,17,9);a.branch(4,10,0,'no_badge')
+    a.label('badge_draw');a.r(0,8,0,16,2);a.r(0x21,8,8,16);a.r(0x21,8,8,17)
     a.r(0,9,0,8,2);a.r(0x21,8,8,9);a.r(0x21,8,8,19);a.r(0,8,0,8,3)
     a.li(9,DATA);a.r(0x21,8,8,9);a.lw(20,8);a.lw(21,8,4)
     # Same checked arena contract as the native menu's existing indicator.

@@ -81,6 +81,7 @@ THEMES = {
     'ffa': dict(sides=(((255, 150, 176), (247, 98, 119)), ((196, 150, 255), (160, 90, 255))), centre=(200, 60, 170), glow=(230, 80, 200)),
     'coop': dict(sides=(((150, 255, 230), (70, 214, 181)), ((255, 210, 120), (246, 164, 93))), centre=(60, 150, 160), glow=(80, 210, 200)),
     'training': dict(sides=(((190, 255, 200), (116, 222, 132)), ((160, 240, 235), (70, 200, 190))), centre=(50, 150, 110), glow=(90, 220, 150)),
+    'rumble': dict(sides=(((255, 214, 102), (242, 168, 42)), ((255, 118, 96), (224, 52, 68))), centre=(204, 66, 56), glow=(255, 164, 72)),
 }
 THEMES['training_coop'] = THEMES['training']
 # Team Battle with three to five teams: each card in its team's colour (bright, deep), the same five colours as in
@@ -366,14 +367,74 @@ def state_for(view, message):
         if 'team' in c: cards[-1]['team'] = c['team']       # Team Battle with three to five teams
     side_names = [tr(g['label']) for g in view['groups']] or [tr('TEAM 1'), tr('TEAM 2')]
     return dict(mode=view['mode'], humans=view['humans'], cards=cards, heading=heading, subtitle=subtitle,
-                footer=footer, message=tr(message), detail=tr(view['detail']) if view['detail'] else None, side_names=side_names)
+                footer=footer, message=tr(message), detail=tr(view['detail']) if view['detail'] else None, side_names=side_names,
+                rumble_variant=view.get('rumble_variant', 'ffa'))
 
 
 def layout(s):
     """The JS layout(): items, hex centres, tags, entrance strips, rules, banners, message edge."""
     mode = s['mode']
     items, strips = [], []
-    if mode == 'ffa':
+    if mode == 'rumble':
+        cards = list(s['cards'])
+        n = len(cards)
+        rv = s.get('rumble_variant', 'ffa')
+        rows_map = {}
+        if rv == 'teams':
+            lcards = [c for c in cards if c['side'] == 0]
+            rcards = [c for c in cards if c['side'] == 1]
+            m = max(len(lcards), len(rcards), 1)
+            if m <= 6: cols, w, h, gx, gy = 2, 138, 88, 6, 8
+            elif m <= 9: cols, w, h, gx, gy = 3, 90, 84, 6, 8
+            elif m <= 12: cols, w, h, gx, gy = 3, 90, 66, 6, 6
+            elif m <= 15: cols, w, h, gx, gy = 3, 90, 53, 6, 5
+            elif m <= 20: cols, w, h, gx, gy = 4, 68, 53, 3, 5
+            elif m <= 24: cols, w, h, gx, gy = 4, 68, 44, 3, 4
+            else: cols, w, h, gx, gy = 5, 54, 44, 3, 4
+            max_rows = max((len(lcards) + cols - 1) // cols, (len(rcards) + cols - 1) // cols, 1)
+            total = max_rows * h + (max_rows - 1) * gy
+            y0 = 104 + max(0, (288 - total) / 2)
+            seq = 0
+            for side, scards in ((0, lcards), (1, rcards)):
+                bx = 16 if side == 0 else 342
+                bw = 282
+                for i, c in enumerate(scards):
+                    seq += 1
+                    r, k = divmod(i, cols)
+                    row_w = cols * w + (cols - 1) * gx
+                    x = bx + (bw - row_w) / 2 + k * (w + gx)
+                    y = round(y0 + r * (h + gy))
+                    cc = dict(c, number=c.get('slot', i) + 1)
+                    items.append(dict(card=cc, side=side, compact=True, grid=False, mini=h < 78,
+                                      x=x, y=y, w=w, h=h, mirror=False, row=r))
+                    rows_map.setdefault(r, (y, h))
+        else:
+            if n <= 8: cols, w, h, gx, gy = 4, 142, 110, 10, 12
+            elif n <= 12: cols, w, h, gx, gy = 4, 142, 86, 10, 8
+            elif n <= 18: cols, w, h, gx, gy = 6, 94, 84, 6, 8
+            elif n <= 24: cols, w, h, gx, gy = 6, 94, 66, 6, 6
+            else: cols, w, h, gx, gy = 6, 94, 53, 6, 5
+            rows_n = max(1, (n + cols - 1) // cols)
+            total = rows_n * h + (rows_n - 1) * gy
+            y0 = 104 + max(0, (288 - total) / 2)
+            for i, c in enumerate(cards):
+                r, k = divmod(i, cols)
+                in_row = min(cols, n - r * cols)
+                x = 320 - (in_row * w + (in_row - 1) * gx) / 2 + k * (w + gx)
+                y = round(y0 + r * (h + gy))
+                cc = dict(c, number=i + 1)
+                items.append(dict(card=cc, side=0 if k < cols / 2 else 1, compact=True, grid=h >= 100, mini=h < 78,
+                                  x=x, y=y, w=w, h=h, mirror=False, row=r))
+                rows_map.setdefault(r, (y, h))
+        rows = sorted(rows_map.items())
+        for j, (r, (y, hh)) in enumerate(rows):
+            top = AREA[0] - 2 if j == 0 else (rows[j - 1][1][0] + rows[j - 1][1][1] + y) / 2
+            bottom = AREA[0] + AREA[1] + 8 if j == len(rows) - 1 else (y + hh + rows[j + 1][1][0]) / 2
+            strips.append(dict(x0=0, x1=DESIGN[0], y0=top, y1=bottom,
+                               start=int(round(ENT['cards'] + ENT['step'] * r)),
+                               dx=SLIDE['cards'] * (-1 if r % 2 == 0 else 1), dy=0))
+        compact = n > 8
+    elif mode == 'ffa':
         # Three to five teams: the fighters of a team stand together, numbered and coloured by their team.
         cards = sorted(s['cards'], key=lambda c: (c.get('team', 0), c['physical']))
         n = len(cards)
@@ -426,9 +487,16 @@ def layout(s):
                                    start=int(round(ENT['cards']+ENT['step']*r)), dx=SLIDE['cards']*(1 if side else -1), dy=0))
     for it in items:
         it['start'] = int(round(ENT['cards']+ENT['step']*it['row']))
-        if it['compact'] or it['grid']:
-            R = 24 if it['compact'] else 28
-            it['hex'] = dict(cx=it['x']+it['w']/2, cy=it['y']+(36 if it['compact'] else 44), R=R)
+        if it.get('mini'):
+            if it['w'] >= 80:
+                R = 16 if it['h'] >= 60 else 14
+                it['hex'] = dict(cx=it['x']+R+7, cy=it['y']+it['h']/2, R=R)
+            else:
+                it['hex'] = dict(cx=it['x']+it['w']/2, cy=it['y']+20, R=12)
+            it['tag'] = None; it['boxes'] = []
+        elif it['compact'] or it['grid']:
+            R = 20 if it['w'] < 110 else (24 if it['compact'] else 28)
+            it['hex'] = dict(cx=it['x']+it['w']/2, cy=it['y']+(32 if it['w'] < 110 else (36 if it['compact'] else 44)), R=R)
             tw = measure(it['card']['role'], 11, 1)+10
             it['tag'] = dict(x=it['x']+4, y=it['y']-1, w=tw, h=14)
             it['boxes'] = [(it['x']+2, it['y']-3, it['x']+6+tw, it['y']+15)]
@@ -437,7 +505,15 @@ def layout(s):
             it['tag'] = None; it['boxes'] = []
     sw = measure(s['subtitle'], 12, 3)
     lay = dict(items=items, strips=strips, compact=compact, rule=dict(L=320-sw/2-14, R=320+sw/2+14, y=65), banners=[])
-    if mode != 'ffa':
+    if mode == 'rumble' and s.get('rumble_variant') == 'teams':
+        for side in (0, 1):
+            cx0, cw = COL[side]; cx = cx0+cw/2
+            n = sum(c['side'] == side for c in s['cards']); label = s['side_names'][side]
+            tag = tr(f'{n} FIGHTER' + ('' if n == 1 else 'S'))
+            main_w = max(74, measure(label, 13, 2)+22); tag_w = measure(tag, 11, 1)+18
+            d = -1 if side else 1; total = main_w+tag_w+8
+            lay['banners'].append(dict(cx=cx-d*(total/2-main_w/2), cy=88, w=main_w, tag_cx=cx+d*(total/2-tag_w/2), tag_w=tag_w, tag=tag, label=label))
+    elif mode != 'ffa' and mode != 'rumble':
         for side in (0, 1):
             cx0, cw = COL[side]; cx = cx0+cw/2
             n = sum(c['side'] == side for c in s['cards']); label = s['side_names'][side]
@@ -538,7 +614,7 @@ def background_canvas(mode):
                                           ([(x-0.5, y-L), (x+0.5, y-L), (x+0.5, y+L), (x-0.5, y+L)], (x, y-L, x, y+L))):
             mm, px, py = poly_mask(pts)
             cv.add(px, py, linear(mm, px, py, gx0, gy0, gx1, gy1, [(0, c, 0), (0.5, c, 0.9), (1, c, 0)]))
-    if mode == 'ffa': reticle(cv, FFA_EMBLEM[0], FFA_EMBLEM[1], 30, theme, 0.6)
+    if mode in ('ffa', 'rumble'): reticle(cv, FFA_EMBLEM[0], FFA_EMBLEM[1], 30, theme, 0.6)
     else: reticle(cv, VS[0], VS[1], 84, theme)
     planet(cv, theme)
     B, M = 26, 10
@@ -633,11 +709,11 @@ def hex_frame(cv, it, T):
     v, vx, vy = radial(cx, cy, R, R, [(0, (0, 0, 10), 0), (1, (0, 0, 10), 0.35)], r0=0.55)
     sub = Canvas(m.shape[1], m.shape[0]); sub.over(vx-px, vy-py, v); cv.over(px, py, sub.a*m[..., None])
     fill(cv, hexagon(cx, cy, R), WHITE, 0.7, width=1)
-    n = 18 if it['compact'] else 24
+    n = 12 if it.get('mini') else (18 if it['compact'] else 24)
     for i in range(n):
         a = -math.pi/2+i*2*math.pi/n; r0 = R+2; r1 = R+(3.5 if i % 3 else 4.5)
         fill(cv, [(cx+math.cos(a)*r0, cy+math.sin(a)*r0), (cx+math.cos(a)*r1, cy+math.sin(a)*r1)], T[0], 0.8, width=1, closed=False)
-    om, opx, opy = poly_mask(hexagon(cx, cy, R+6), 1.6 if it['compact'] else 2)
+    om, opx, opy = poly_mask(hexagon(cx, cy, R+(4 if it.get('mini') else 6)), 1.2 if it.get('mini') else (1.6 if it['compact'] else 2))
     glow(cv, om, opx, opy, T[0], 0.9, 3)
     cv.over(opx, opy, solid(om, T[0]))
     for a in (-math.pi/2, math.pi/2):
@@ -689,7 +765,30 @@ def card(cv, it, theme, rec, idx):
     c = it['card']; x, y, w, h = it['x'], it['y'], it['w'], it['h']
     tag_T = GOLD if c.get('human',False) else T
     panel(cv, it, T)
-    if it['grid']:
+    if it.get('mini'):
+        main, qual = split_name(c['base'])
+        short = (main if qual else c['base']).upper()
+        badge = f"P{c['role'].split()[-1]}" if c.get('human') else f"#{c['number']:02d}"
+        badge_c = GOLD[0] if c.get('human') else T[0]
+        if w >= 80:
+            R = it['hex']['R']
+            tx = x + 2 * R + 12; mw = max(24, x + w - tx - 4)
+            sub_line = ((qual + (' / ' + c['form'] if c['form'] else '')) if qual else c['form']).upper()
+            text(cv, badge, tx, y + 14, size=10, kind='semi', align='left', spacing=0.5, color=badge_c,
+                 stroke=(0, 0, 20, 0.7), stroke_width=2, record=rec, card=idx)
+            text(cv, short, tx, y + (29 if sub_line else (34 if h >= 60 else 32)), size=11, kind='cond', align='left',
+                 max_w=mw, min_size=8.5, min_spacing=-0.4, color=WHITE, stroke=(0, 0, 20, 0.8), stroke_width=2,
+                 record=rec, card=idx)
+            if sub_line:
+                text(cv, sub_line, tx, y + (46 if h >= 60 else 43), size=8.5, kind='semi', align='left',
+                     max_w=mw, min_size=7.0, min_spacing=-0.3, color=T[0], stroke=(0, 0, 20, 0.6), stroke_width=1.5,
+                     record=rec, card=idx)
+        else:
+            text(cv, badge, x + 4, y + 10, size=9, kind='semi', align='left', spacing=0, color=badge_c,
+                 stroke=(0, 0, 20, 0.7), stroke_width=1.5, record=rec, card=idx)
+            text(cv, short, x + w / 2, y + h - 5, size=9.5, kind='cond', align='center', max_w=w - 6, min_size=7.5,
+                 min_spacing=-0.5, color=WHITE, stroke=(0, 0, 20, 0.8), stroke_width=2, record=rec, card=idx)
+    elif it['grid']:
         text(cv, str(c['number']).zfill(2), x+w-10, y+h-8, size=22, align='right', color=T[0]+(0.16,), record=rec, card=idx)
         has_form = name_lines(cv, it, T, x+w/2, y+96, y+110, w-14, 15, 11, 'center', rec, idx)
         if not has_form:
@@ -870,14 +969,14 @@ def slices_for(lay, mode, has_vs):
     W, H = DESIGN
     top, bottom = AREA[0]-2, AREA[0]+AREA[1]+8
     out = [dict(box=(0, 0, W, 78), start=ENT['header'], dx=0, dy=SLIDE['header'])]
-    if mode == 'ffa': out.append(dict(box=(0, 78, W, top), start=ENT['banners'], dx=0, dy=-12))
+    if mode == 'ffa' or (mode == 'rumble' and not has_vs): out.append(dict(box=(0, 78, W, top), start=ENT['banners'], dx=0, dy=-12))
     else:
         out.append(dict(box=(0, 78, 320, top), start=ENT['banners'], dx=-SLIDE['banners'], dy=0))
         out.append(dict(box=(320, 78, W, top), start=ENT['banners'], dx=SLIDE['banners'], dy=0))
     for st in lay['strips']:
         out.append(dict(box=(st['x0'], st['y0'], st['x1'], st['y1']), start=st['start'], dx=st['dx'], dy=st['dy']))
-    if mode == 'ffa' and not lay['strips']: out.append(dict(box=(0, top, W, bottom), start=0, dx=0, dy=0))
-    if mode != 'ffa':
+    if (mode in ('ffa', 'rumble')) and not lay['strips']: out.append(dict(box=(0, top, W, bottom), start=0, dx=0, dy=0))
+    if mode not in ('ffa', 'rumble'):
         cx0, cx1 = COL[0][0]+COL[0][1], COL[1][0]
         for side, (x0, x1) in enumerate(((0, cx0), (cx1, W))):
             if not any(st['x0'] == x0 for st in lay['strips']):
@@ -905,10 +1004,10 @@ def ribbons_for(mode, theme):
     """The JS RIBBONS constants (seed 101), in guest integer units; ffa uses fixed centres."""
     r = rand(101)
     out = []
-    if mode == 'ffa': specs = [(k % 2, x) for k, x in enumerate(FFA_RIBBON_X)]
+    if mode in ('ffa', 'rumble'): specs = [(k % 2, x) for k, x in enumerate(FFA_RIBBON_X)]
     else: specs = [(side, COL[side][0]+COL[side][1]/2+(10 if side else -10)) for side in (0, 1) for _ in range(3)]
     for k, (side, cx) in enumerate(specs):
-        cx = cx+(r()-0.5)*40 if mode != 'ffa' else cx+(r()-0.5)*20
+        cx = cx+(r()-0.5)*40 if mode not in ('ffa', 'rumble') else cx+(r()-0.5)*20
         A1 = 55+r()*50; f1 = 0.010+r()*0.008; w1 = 0.55+r()*0.5; p1 = r()
         A2 = 26+r()*24; f2 = 0.022+r()*0.012; w2 = 0.9+r()*0.7; p2 = r()
         width = (84, 60, 40)[k % 3]+r()*10; wf = 0.015+r()*0.01; wp = r(); alpha = (0.6, 0.66, 0.75)[k % 3]; r()
@@ -941,15 +1040,15 @@ def sparks_for(n_ribbons):
 def lights_for(s, lay, mode, theme, table):
     T0, T1 = theme['sides']
     W, H = DESIGN
-    if mode == 'ffa': ox, oy, R = FFA_EMBLEM
+    if mode in ('ffa', 'rumble'): ox, oy, R = FFA_EMBLEM
     else: ox, oy, R = VS[0], VS[1], 36
     off = 26*R/36
     orbs = []
-    for side, (cx, fy) in enumerate(((ox-off, 106 if mode != 'ffa' else 0), (ox+off, 384 if mode != 'ffa' else 88))):
+    for side, (cx, fy) in enumerate(((ox-off, 106 if mode not in ('ffa', 'rumble') else 0), (ox+off, 384 if mode not in ('ffa', 'rumble') else 88))):
         T = theme['sides'][side]
         orbs.append(dict(side=side, cx=nx(cx), cy=ny(oy), rx=nx(R), ry=ny(R), core=WHITE, team=T[0], deep=T[1], halo=T[1], flight_y=ny(fy)))
     ribbons = ribbons_for(mode, theme)
-    if mode == 'ffa': regions = [dict(x0=0, y0=ny(56), x1=nx(320), y1=ny(430)), dict(x0=nx(320), y0=ny(56), x1=W*4//5, y1=ny(430))]
+    if mode in ('ffa', 'rumble'): regions = [dict(x0=0, y0=ny(56), x1=nx(320), y1=ny(430)), dict(x0=nx(320), y0=ny(56), x1=W*4//5, y1=ny(430))]
     else: regions = [dict(x0=0, y0=ny(56), x1=nx(320), y1=ny(430)), dict(x0=nx(320), y0=ny(56), x1=nx(W), y1=ny(430))]
     flank = 0.9*R; a0 = 1.15
     bolts = []
@@ -1000,10 +1099,12 @@ def compose(teams=(), progress=0, message='LOADING YOUR FIGHTERS', *, mode='team
     rec = []
     cv = Canvas(DESIGN[0]*S, DESIGN[1]*S)
     header(cv, s, lay, theme, rec)
-    if mode == 'ffa': detail_line(cv, s, lay, theme, rec)
-    else: banners(cv, s, lay, theme, rec)
+    if mode == 'ffa' or (mode == 'rumble' and s.get('rumble_variant', 'ffa') != 'teams'):
+        detail_line(cv, s, lay, theme, rec)
+    else:
+        banners(cv, s, lay, theme, rec)
     for i, it in enumerate(lay['items']): card(cv, it, theme, rec, i)
-    has_vs = mode != 'ffa'
+    has_vs = mode not in ('ffa', 'rumble')
     if has_vs:
         sprite = vs_sprite(mode)
         x0, y0 = (VS[0]-VS_SIZE/2)*S, (VS[1]-VS_SIZE/2)*S
@@ -1012,7 +1113,7 @@ def compose(teams=(), progress=0, message='LOADING YOUR FIGHTERS', *, mode='team
         cv.over(cx0, y0, clip)
     footer(cv, s, lay, theme, rec)
     fg, atlas_image, table = foreground_image(cv)
-    slices = slices_for(lay, mode, has_vs)
+    slices = slices_for(lay, mode, mode == 'rumble' and s.get('rumble_variant') == 'teams' or has_vs)
     cards = []
     for it in lay['items']:
         c = it['card']

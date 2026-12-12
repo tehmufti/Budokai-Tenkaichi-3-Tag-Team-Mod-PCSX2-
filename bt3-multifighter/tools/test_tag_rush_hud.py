@@ -65,6 +65,18 @@ def intersects(a,b):
 
 
 class TagRushHudTests(unittest.TestCase):
+    def test_online_views_use_their_own_fighter_on_the_left_and_do_not_move_the_canonical_camera(self):
+        import tag_rush_bootstrap as boot
+        for seat in (1,2,5):
+            with self.subTest(seat=seat):
+                c=machine(charge=0)
+                c.w(h.METERS+seat*h.METER_STRIDE,750)
+                c.w(boot.ONLINE,boot.ONLINE_MAGIC); c.w(boot.HUD_CONTROL,boot.HUD_MAGIC)
+                c.callbacks[boot.HUD_SUBJECT]=lambda m:m.r.__setitem__(2,seat)
+                self.full_meter(c)
+                self.assertLess(c.rects[-1][2],256)
+                self.assertEqual(c.u(h.camera.SUCCESSOR_CONTROL+8),0)
+
     def full_meter(self, c):
         draw(c)
         self.assertEqual(c.texts[-1][0],'TAG ATTACK')
@@ -105,14 +117,15 @@ class TagRushHudTests(unittest.TestCase):
 
     def test_meter_setting_off_installs_no_meter_and_the_show_word_hides_it(self):
         off=dict(h.pieces({'language':'en',h.SHOW_KEY:False}))
-        self.assertEqual(set(off),{h.DRAW,h.SHOW})
+        # 2c: the refusal line still draws through the caption renderer with the meter off (no meter, no label).
+        self.assertEqual(set(off),{h.DRAW,h.CAPTION,h.SHOW})
         self.assertEqual(off[h.SHOW],bytes(4))
         self.assertEqual(off[h.DRAW],h.draw_code(meter=False))
         self.assertLess(len(off[h.DRAW]),len(h.draw_code()))
         self.assertEqual(off[h.DRAW][:8],h.draw_code()[:8])
         c=machine(charge=750,show=False);draw(c)
         self.assertEqual((c.texts,c.rects),([],[]))
-        self.assertFalse(any(c.read(h.ALIVE,0x100)) or any(c.read(h.CAPTION,0x100)))
+        self.assertFalse(any(c.read(h.ALIVE,0x100)))
         on=dict(h.pieces({'language':'en'}));self.assertEqual(on[h.SHOW],struct.pack('<I',1))
         c=machine(charge=750);c.w(h.SHOW,0);draw(c);self.assertEqual((c.texts,c.rects),([],[]))
         c.w(h.SHOW,1);self.full_meter(c)

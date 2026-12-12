@@ -276,10 +276,40 @@ def _folder_of(profile):
     return ROOT
 
 
+def location_record(path, folder):
+    """iso-location.json's fields for `path`: the absolute path, and (when it is on the same drive) the path relative
+    to the folder holding the file, so a portable setup (RetroBat and the like) moved to another drive or folder
+    still finds an ISO that moved with it."""
+    record = dict(path=str(path))
+    try:
+        record['relative'] = Path(os.path.relpath(Path(path), Path(folder))).as_posix()
+    except ValueError:       # another drive on Windows: no relative path
+        pass
+    return record
+
+
+def located(location, folder):
+    """The existing file iso-location.json names: its relative path first (it moves with the folders), then its
+    absolute path; None when neither exists."""
+    relative = location.get('relative')
+    candidates = []
+    if isinstance(relative, str) and relative and not Path(relative).is_absolute():
+        candidates.append(Path(folder)/relative)
+    if isinstance(location.get('path'), str):
+        candidates.append(Path(location['path']))
+    for candidate in candidates:
+        try:
+            if candidate.is_file():
+                return str(candidate.resolve())
+        except OSError:
+            continue
+    return None
+
+
 def iso_path(profile=None):
     """The chosen (or the given) disc's ISO path: its iso-location.json when it names the same file (its sha256
-    equals the profile's iso_sha256) and that file exists, else the profile's (an ISO moved back to its added place
-    is found again). None in a developer tree."""
+    equals the profile's iso_sha256) and that file exists (relative path first, located()), else the profile's (an
+    ISO moved back to its added place is found again). None in a developer tree."""
     if profile is None:
         record=resolve()
         if not record:return None
@@ -291,9 +321,8 @@ def iso_path(profile=None):
     expected=str(profile.get('iso_sha256') or '').lower()
     try:
         location=json.loads((folder/LOCATION).read_text(encoding='utf-8-sig'))
-        if (expected and isinstance(location,dict) and isinstance(location.get('path'),str)
-                and str(location.get('sha256','')).lower()==expected and Path(location['path']).is_file()):
-            path=location['path']
+        if expected and isinstance(location,dict) and str(location.get('sha256','')).lower()==expected:
+            path=located(location,folder) or path
     except (OSError,ValueError,UnicodeError):
         pass
     return path
@@ -329,7 +358,7 @@ def relink(path,progress=None):
     fd,temporary=tempfile.mkstemp(prefix=LOCATION+'.',suffix='.tmp',dir=folder)
     try:
         with os.fdopen(fd,'w',encoding='utf-8') as stream:
-            json.dump(dict(path=str(path),sha256=value),stream,ensure_ascii=True,indent=2);stream.write('\n')
+            json.dump(dict(location_record(path,folder),sha256=value),stream,ensure_ascii=True,indent=2);stream.write('\n')
         os.replace(temporary,target)
     finally:
         if os.path.exists(temporary):os.unlink(temporary)

@@ -85,7 +85,9 @@ class DataTests(unittest.TestCase):
             only = Path(folder) / 'only.json'
             only.write_text(json.dumps(doc(dict(gauntlet('mine'), game=game), game=game)), encoding='utf-8')
             loaded = data.load(game, only)
-            self.assertEqual([g['id'] for g in loaded['gauntlets']], [f'quick_test_{game}', 'mine'])
+            # The test gauntlet and the Tower presets are always offered (gauntlet_data.towers).
+            self.assertEqual(sorted(g['id'] for g in loaded['gauntlets']),
+                             sorted([f'quick_test_{game}', f'tower_short_{game}', f'tower_{game}', 'mine']))
 
     def test_builtin_samples(self):
         for game in (data.family(),):
@@ -235,8 +237,7 @@ import guest_killfeed as feed
 import team_start_gate as start
 import native_preparation as native
 import extra_reload_quiet as quiet
-from ai_shadow import GP
-from native_map import A, ACTOR_HZ
+from native_map import A, ACTOR_HZ, GP, GPO
 
 MANAGER = 0x00500000
 ACTOR = lambda i: 0x00600000 + i * 0x2000
@@ -249,6 +250,7 @@ class Guest(Mips):
 
     def __init__(self, manifest):
         super().__init__(manifest); self.lo = self.hi = 0; self.f = [0] * 32
+        self.r[28] = GP
 
     def fpu(self, ins):
         """The single-precision subset PLACE uses (lwc1/swc1, mtc1/mfc1, add/sub/mul/div/sqrt/abs, cvt.w.s/cvt.s.w)."""
@@ -319,7 +321,7 @@ class World:
         self.calls = []
         count = 10
         m.w(core.MODE, 1); m.w(core.MODE + 4, count); m.w(core.MODE + 8, MANAGER); m.w(core.MODE + 12, count)
-        m.w(MANAGER, 2); m.w(GP - 22364, MANAGER)
+        m.w(MANAGER, 2); m.w(GP + GPO(-22364), MANAGER)
         self.present = [0, 2, 4][:players] + [1, 3, 5, 7, 9]
         for i in range(count):
             a, mo = ACTOR(i), MODEL(i)
@@ -330,7 +332,7 @@ class World:
             m.w(a + 0x1278, 1)
         m.w(story.CONTROL, story.MAGIC); m.w(story.CONTROL + 4, MANAGER)
         self.camera = 0x00900000                     # the cinematic camera record (idle) and intro camera tracks
-        m.w(GP - 22180, self.camera)
+        m.w(GP + GPO(-22180), self.camera)
         for i in range(count):
             m.w(MODEL(i) + 176, 0x00950000 + 0x100 * i)
         c = rt.CONTROL
@@ -344,6 +346,8 @@ class World:
                               (A(0x209F20), 'idle'), (A(0x23DCB8), 'camera_end'), (0x07600000, 'io'),
                               (0x07610000, 'stage'), (A(0x23FF78), 'ground')):
             m.callbacks[address] = self.stub(name)
+        levels = (6, 13, 21, 29, 99) if data.family() == 'bt4' else (0, 6, 13, 21, 29)
+        m.callbacks[A(0x261738)] = lambda vm: vm.r.__setitem__(2, levels[vm.r[4]])
 
     def stub(self, name):
         def call(m):
@@ -782,14 +786,18 @@ class BreakMovementTests(unittest.TestCase):
         try:
             read = elf_reader(elf_path(ROOT))[2]
         except (OSError, ValueError, IndexError, TypeError):
-            self.skipTest('USA executable not present')
+            self.skipTest('Selected executable not present')
         word = lambda p: struct.unpack('<I', read(p, 4))[0]
         jal = lambda p: (3 << 26) | (p >> 2)
         self.assertEqual(word(rt.MIRROR_CALL), jal(rt.OPPONENT_DEAD))
         self.assertEqual(word(rt.MIRROR_CALL + 0x10), jal(A(0x1DA9D0)))             # ... sets flag 177
-        self.assertEqual(word(rt.MIRROR_CALL + 0x14) & 0xFFFF, 177)
-        self.assertEqual(word(A(0x1D4738)), jal(A(0x1DAC78)))                       # the pad reader asks for it
-        self.assertEqual(word(A(0x1D473C)) & 0xFFFF, 177)
+        from native_map import FLAG
+        self.assertEqual(word(rt.MIRROR_CALL + 0x14) & 0xFFFF, FLAG(177))
+        # On each disc, the pad reader's flag query (US 1D4738) sits
+        # 0x14C bytes after this translated instruction.
+        query = A(0x1D45EC) + 0x14C
+        self.assertEqual(word(query), jal(A(0x1DAC78)))
+        self.assertEqual(word(query + 4) & 0xFFFF, FLAG(177))
 
     def test_the_break_hook_belongs_to_a_run_only(self):
         blocks = dict(rt.code_blocks())

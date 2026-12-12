@@ -15,7 +15,7 @@ HEADERS=(A(0x2C5280),A(0x2C5408),A(0x2C5560),A(0x2C56E8),A(0x2C57B0),A(0x2C5878)
 # Picking it ends the battle natively like the results screen's Fight Again; the watcher then reloads the prepared
 # start (its rematch path). The row's own label index (0x13) reads "Reset standing position" in the Duel pause
 # atlas, so it shows the atlas's "Fight Again" label (index 3, live: p90 labelscan), the disc's own language.
-RETRY_ROW_MISSIONS = ('fighter-gauntlet',)
+RETRY_ROW_MISSIONS = ('fighter-gauntlet', 'royal-rumble')
 RETRY_ID, MAIN_MENU_ID, FIGHT_AGAIN_LABEL = 12, 15, 3
 
 

@@ -288,6 +288,12 @@ def fit_weight_code():
     import tag_rush_assets as assets
     import tag_rush_choreography as choreography
     a=Assembler(FIT_WEIGHT);fp.fconst(a,0,1.)
+    # A plan-driven scene names the pull-back of every camera sample itself (0 keeps a close-up close).
+    import tag_plan_engine as engine
+    a.lw(8,4,20-64);a.lw(8,8,28);a.i(12,9,8,assets.PLAN);a.branch(4,9,0,'ordinary')
+    a.li(8,engine.STATE);a.lw(9,8);a.li(10,engine.MAGIC);a.branch(5,9,10,'done')
+    a.i(49,0,8,engine.E['fit']);a.jump('done')
+    a.label('ordinary')
     a.lw(8,4,20-64);a.lw(8,8,28);a.i(12,8,8,assets.CHARGE_BEAM)
     a.branch(4,8,0,'done')
     a.lw(8,4,8-64);a.emit((17<<26)|(4<<21)|(8<<16))

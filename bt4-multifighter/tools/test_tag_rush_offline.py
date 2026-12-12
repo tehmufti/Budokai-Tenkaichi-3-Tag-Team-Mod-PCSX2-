@@ -103,7 +103,8 @@ class RealDiscOfflineTests(unittest.TestCase):
     def test_derived_pose_cannot_approve_itself_with_a_replaced_cache_hash(self):
         import model_animations as animations
         pack=copy.deepcopy(self.pack)
-        clip=next(row for row in pack['clips'] if row['animation']>=1000)
+        # Asset preparation raises the contact point in this donor on every disc.
+        clip=next(row for row in pack['clips'] if row['character']==101 and row['animation']==353)
         for index,(base,data) in enumerate(pack['blocks']):
             offset=clip['address']-base
             if 0<=offset and offset+clip['size']<=len(data):

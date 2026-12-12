@@ -72,6 +72,20 @@ def restore_temporaries(a):
 
 def count_code():
     a = Assembler(COUNT); save_temporaries(a); gate(a, 'native')
+    # The three AI wait timers call the game's "any fighter busy" scan.
+    # In an AI slice the first two getters are the two virtual opponents.
+    # Scanning physical actors 2..N as well makes an unrelated special hold
+    # every CPU at a wait step. Only narrow this scan, never the battle-end
+    # scan outside a slice or other roster queries made during a slice.
+    check = A(0x207090) + 0x3C
+    native = elf_reader(elf_path(ROOT))[-1]
+    if native(check, 4) != struct.pack('<I', (3 << 26) | (A(0x1DC168) >> 2)):
+        raise ValueError('Unexpected fighter count call in special status scan')
+    a.li(8, check + 8); a.branch(5, 31, 8, 'full')
+    a.li(8, PAIR); a.lw(9, 8); a.branch(4, 9, 0, 'full')
+    a.lw(9, 8, 4); a.branch(4, 9, 0, 'full')
+    a.addiu(10, 0, 2)
+    a.label('full')
     a.move(2, 10); restore_temporaries(a); a.jr()
     a.label('native'); restore_temporaries(a)
     # Native count entry has JR as its second instruction; replay all three.

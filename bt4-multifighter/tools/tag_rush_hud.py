@@ -152,6 +152,9 @@ def _place(a):
     a.lw(8, 29, SPLIT_SLOT); a.branch(5, 8, 0, 'split_place')
     a.lw(19, 17, 520); a.addiu(19, 19, screen_y(FULL_LABEL))
     a.lw(21, 17, 512); a.addiu(21, 21, FULL_X)
+    # Online draws the local panel on the left for either team.
+    import tag_rush_bootstrap as boot
+    a.li(8, boot.ONLINE); a.lw(8, 8); a.li(9, boot.ONLINE_MAGIC); a.branch(4, 8, 9, 'placed')
     a.i(12, 9, 18, 1); a.branch(4, 9, 0, 'placed')
     a.lw(21, 17, 516); a.addiu(21, 21, -FULL_X-WIDTH); a.jump('placed')
     a.label('split_place')
@@ -314,7 +317,9 @@ def _rect(a, width, dy, height, color, *, dx=0):
     a.call(bars.RECT)
 
 
-def draw_code(meter=True):
+def draw_code(meter=True, opts=None):
+    """opts (tag_options.hooks, None = today's bytes): the options' messages (opts DRAW) after the white fade (also with
+    the meter hidden), and the cost pips (opts PIPS, a0 = this frame) right after the meter's label."""
     a=Assembler(DRAW); a.addiu(29, 29, -STACK)
     for i, reg in enumerate(REGS): a.i(63, reg, 29, i*8)
     a.r(16, 8, 0); a.i(63, 8, 29, 0x48)
@@ -322,8 +327,16 @@ def draw_code(meter=True):
     a.sw(0, 29, SPLIT_SLOT)
     # Draw the scoped beam-ending white fade before hiding cinematic meters.
     import tag_rush_effects as effects
+    # The plan player's glowing balls (Spirit Bomb, blasts, charge glows), under the white fade.
+    import tag_plan_engine as engine
+    a.li(8,engine.BALLS_DRAW);a.lw(9,8);a.branch(4,9,0,'balls_done');a.call(engine.BALLS_DRAW);a.label('balls_done')
     a.li(8,effects.CONTROL);a.lw(9,8);a.li(10,effects.MAGIC)
     a.branch(5,9,10,'white_done');a.call(effects.WHITE_DRAW);a.label('white_done')
+    if opts: a.call(opts['DRAW'])
+    else:
+        # 2c: the refusal line of a call that could not start (installed whenever tag attacks are on).
+        import tag_options
+        tag_options.emit_notes_ready(a, 'notes_done'); a.call(tag_options.NOTE_DRAW); a.label('notes_done')
     if not meter:
         return _epilogue(a)
     a.li(8, SHOW); a.lw(9, 8); a.branch(4, 9, 0, 'done')
@@ -367,7 +380,10 @@ def draw_code(meter=True):
     a.addiu(8, 21, 1); a.sw(8, 29, SPLIT_SLOT); a.lw(19, 20, 20); a.jump('subject')
     a.label('next_view'); a.addiu(20, 20, hud.VIEW_STRIDE); a.addiu(21, 21, 1)
     a.addiu(8, 0, hud.MAX_VIEWS); a.branch(5, 21, 8, 'view'); a.jump('done')
-    a.label('subject'); a.lw(18, 19); a.move(4, 18); a.call(ALIVE); a.branch(4, 2, 0, 'done')
+    a.label('subject'); a.lw(18, 19)
+    import tag_rush_bootstrap as boot
+    boot.emit_viewer(a, 18)
+    a.move(4, 18); a.call(ALIVE); a.branch(4, 2, 0, 'done')
     a.lw(8,16,16);a.branch(4,8,0,'free_subject')
     a.lw(8,16,24);a.branch(5,8,0,'done')
     a.lw(8,16,20);a.li(9,1);a.r(4,9,18,9);a.r(0x24,8,8,9);a.branch(5,8,0,'done')
@@ -399,6 +415,7 @@ def draw_code(meter=True):
         else: a.li(7, color)
         a.lw(8, 29, UNITS)                                    # t0: label size (caption_code / the kit's NTEXT_75)
         a.call(CAPTION)
+    if opts and opts['cost']: a.move(4, 29); a.call(opts['PIPS'])
     a.lw(8, 29, METER_W); a.r(24, 0, 23, 8); a.r(18, 23, 0)
     a.r(27, 0, 23, 20); a.r(18, 23, 0)
     _rect(a, 2, -1, HEIGHT+2, BLACK, dx=-1)
@@ -423,9 +440,14 @@ def shows_meter(settings=None):
 
 def pieces(settings=None):
     """Off: only the draw entry (the white fade) and a zero SHOW word; no meter, caption or label is installed."""
+    import tag_options
     if not shows_meter(settings):
-        return [(DRAW, draw_code(meter=False)), (SHOW, struct.pack('<I', 0))]
-    return [(DRAW, draw_code()), (ALIVE, alive_code()), (CAPTION, caption_code()),
+        opts = tag_options.hooks(settings)
+        if opts:   # the options' messages still need the caption renderer (no meter, no label)
+            return [(DRAW, draw_code(meter=False, opts=opts)), (CAPTION, caption_code()), (SHOW, struct.pack('<I', 0))]
+        # the refusal line (2c) draws through the caption renderer too
+        return [(DRAW, draw_code(meter=False)), (CAPTION, caption_code()), (SHOW, struct.pack('<I', 0))]
+    return [(DRAW, draw_code(opts=tag_options.hooks(settings))), (ALIVE, alive_code()), (CAPTION, caption_code()),
             (TEXT, localization.slot(LABEL, TEXT_STRIDE, settings)+localization.slot(COMPACT_LABEL, TEXT_STRIDE, settings)),
             (SHOW, struct.pack('<I', 1))]
 

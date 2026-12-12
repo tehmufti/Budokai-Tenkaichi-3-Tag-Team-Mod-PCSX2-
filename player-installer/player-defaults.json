@@ -121,9 +121,11 @@
   "fusion_enabled": true,
   "tournament_ring_outs": true,
   "tag_team_rush_enabled": true,
+  "tag_team_rush_cpu_attacks": "cpu_tag_on",
+  "tag_team_rush_chase": true,
   "tag_team_rush_damage": 15000,
   "tag_team_rush_charge_seconds": 25,
-  "tag_team_rush_training_full": false,
+  "tag_team_rush_training_full": true,
   "tag_team_rush_shared_camera": false,
   "fusion_potara_buffs_enabled": false,
   "fusion_potara_health_multiplier": 1.0,
@@ -136,5 +138,9 @@
   "tag_team_rush_keep_meter_on_miss": false,
   "tag_team_rush_sacrifice_enabled": true,
   "tag_team_rush_sacrifice_multiplier": 2.0,
-  "tag_team_rush_show_meter": true
+  "tag_team_rush_show_meter": true,
+  "tag_team_rush_second_input": true,
+  "cpu_revive_teammates": true,
+  "cpu_revive_initiative": "sometimes",
+  "tag_team_rush_chase_large_hud": false
 }
