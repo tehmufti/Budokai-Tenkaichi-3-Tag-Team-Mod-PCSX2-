@@ -292,6 +292,12 @@ Los registros técnicos y las herramientas de diagnóstico permanecen en inglés
 
 ## Ajustes
 
+Para que los luchadores rueden al caer tras un lanzamiento, activa
+**Movimiento → Física de impactos (sin conexión)** e inicia un combate nuevo.
+A los luchadores les cuesta mantener el equilibrio cuando se agotan o les
+queda un 30% de salud o menos. La opción viene desactivada. Los gigantes y
+los personajes con esqueletos incompatibles conservan sus reacciones normales.
+
 **Modos del mod → Ajustes del mod** (con el mando) y **Mod settings.cmd**
 (editor de escritorio) ofrecen todos los ajustes con las mismas 20 categorías:
 Menús, Jugadores y mandos, Controles, Movimiento, Cinemáticas, Reglas de combate, Rush en equipo, Daño de los ataques en equipo, Fusión,

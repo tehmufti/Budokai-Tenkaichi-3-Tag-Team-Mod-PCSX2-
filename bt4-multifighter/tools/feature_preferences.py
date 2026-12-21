@@ -188,6 +188,7 @@ OPTIONS = {
     'ground_walk_speed_percent': (40,'int',10,100,'Movement','Walking speed (% of normal)'),
     'ground_run_speed_percent': (100,'int',50,150,'Movement','Running speed (%; 100 = normal)'),
     'ground_size_speed': (True,'bool',None,None,'Movement','Size changes ground speed'),
+    'active_ragdolls': (False,'bool',None,None,'Movement','Active ragdolls (offline)'),
     # HUD and control options (hud_message_place, loading_style, stage_darkening, player_extras). Every default is
     # the earlier behaviour; each one installs nothing (or draws as before) at its default.
     'hud_message_position': ('usual','choice',('usual','under_health_bar'),None,'HUD','Mod messages'),

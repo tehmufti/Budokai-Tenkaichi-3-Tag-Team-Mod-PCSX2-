@@ -11,7 +11,7 @@ English/Spanish adapters.
 
 ## Play
 
-Download the **Version 15.0 installer** from [Releases](https://github.com/tehmufti/Budokai-Tenkaichi-3-Tag-Team-Mod-PCSX2-/releases/tag/v0.1.0-beta.15.0).
+Download the **Version 15.1 installer** from [Releases](https://github.com/tehmufti/Budokai-Tenkaichi-3-Tag-Team-Mod-PCSX2-/releases/tag/v0.1.0-beta.15.1).
 Windows and Linux x86-64 downloads are available. Existing installations can use the
 separate **Updater** download: extract it, run Update, and choose the installed mod folder.
 Settings, saves, online profiles and edited scenarios are preserved; replaced files are backed up.
@@ -23,6 +23,8 @@ The release includes English and Spanish mod interfaces.
 This is a beta. The installer checks structural compatibility; that does not
 mean every character, costume, stage and move has been playtested. Online peers
 must use the same compatible disc, mod build and agreed settings.
+
+Version 15.1 adds optional **Active ragdolls** under **Mod Settings → Movement** for offline fights.
 
 Version 15.0 remakes the tag attacks and adds Team Chase, Royal Rumble, CPU revivals and new battle rules. Tag attacks and Team Chase also work online in team battles.
 
@@ -148,6 +150,8 @@ An existing Version 14.2 Windows ZIP can be used instead of downloading it:
 python scripts/fetch_dependencies.py --release-zip "/path/to/Tag Team Mod 0.1.0-beta.14.2.zip"
 ```
 
+Build the [physics libraries](physics/README.md) for both platforms before packaging the installer.
+
 Downloaded wheels, DLLs, cards, private preferences and generated output are
 ignored by Git. The optional native Workbench dependencies are separate:
 
@@ -158,8 +162,7 @@ python bt3-multifighter/tools/modder_gui.py
 
 ## Development source and downloads
 
-Version 14.5 is available in Releases. Main may receive further development changes;
-use the release tag for the source behind the installers and updaters.
+Use the release tag for the source behind the installers and updaters.
 Choose a new version before distributing a modified build.
 
 ## License

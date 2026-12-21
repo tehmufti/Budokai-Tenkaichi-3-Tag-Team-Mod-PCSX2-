@@ -520,6 +520,9 @@ def final_team_manifest(ram, activation, source, play_intro=False, pause_others=
     # The darkening of the scene during special attacks (one setting for everyone; on installs nothing).
     import stage_darkening
     builders.append(lambda r: stage_darkening.build_memory(r,settings=preferences,source=source))
+    if preferences.get('active_ragdolls'):
+        import active_ragdolls
+        builders.append(lambda r: active_ragdolls.build_memory(r,settings=preferences,source=source))
     import localization
     localization.pin_battle(preferences)
     with localization.using(preferences):
@@ -906,7 +909,7 @@ class Session:
         mission=story_missions.armed() if self.battle_mode in ('teams','ffa') else None
         import rumble_mode
         if self.battle_mode=='ffa' and not rumble_mode.is_rumble(mission):mission=None
-        minimum_members=2 if mission is not None or battle_mode_policy.prepare_singleton(self.battle_mode,self.humans) else 1
+        minimum_members=2 if mission is not None or battle_mode_policy.prepare_singleton(self.battle_mode,self.humans,self.settings) else 1
         selection = capture(ram,minimum_members=minimum_members)
         if mission is not None:
             import story_runtime

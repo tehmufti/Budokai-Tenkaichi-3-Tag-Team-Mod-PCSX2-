@@ -83,6 +83,11 @@
       "bt4": "a1213746b15221295001fe252678f6cc985a736f33ed6193de8d4f3cc5a10458",
       "shared": true
     },
+    "tools/active_ragdolls.py": {
+      "bt3": "4c18d8712794cb747f28f5acb6fc4aa0951589150f0aadd347c2a9bbb7edf8d9",
+      "bt4": "4c18d8712794cb747f28f5acb6fc4aa0951589150f0aadd347c2a9bbb7edf8d9",
+      "shared": true
+    },
     "tools/afterimage_bounds.py": {
       "bt3": "e15caddf4b5ec0bee1371fe71ed399bb8df86e83a496470beb9b2820d4beec38",
       "bt4": "e15caddf4b5ec0bee1371fe71ed399bb8df86e83a496470beb9b2820d4beec38",
@@ -114,8 +119,8 @@
       "shared": true
     },
     "tools/autopilot.py": {
-      "bt3": "20352a7074d13fd843d2079800400c50f39c2ada3cfa343293c5f7e303e6853e",
-      "bt4": "f7ffa936536c1c01bfa8a702c937dc931b10f5a5efefdfb9f8d8331a2800b345",
+      "bt3": "768670d58e7da859469076b62dec5c80557d232aaea5fc90d466b4c80e9c8878",
+      "bt4": "d70852159ac6bc5ea320f44cba2069f9cc7d6927eba95703a9e3a6d169b0666a",
       "shared": false
     },
     "tools/aux_effect_bounds.py": {
@@ -139,8 +144,8 @@
       "shared": true
     },
     "tools/battle_mode_policy.py": {
-      "bt3": "fca81abbc800746539530cc117dd0ba6ac338166a02da2937ec964cbe2a7e854",
-      "bt4": "861050853ab7f9a73dbec43137463e621387df46069e4d311905438228009618",
+      "bt3": "91f0939a36a939c02d9dca57760764ca75fe049a7d5b7d64917d521ddc0d58bb",
+      "bt4": "86b18be8589a9525d3aae0b22dedca1773c26ec719d6a2778fea93324aeed0bb",
       "shared": false
     },
     "tools/battle_modes.py": {
@@ -564,8 +569,8 @@
       "shared": true
     },
     "tools/feature_preferences.py": {
-      "bt3": "ab0fc56e92203abe38502971a4191f2106684fd79ce346576bdb59246710f8f8",
-      "bt4": "ab0fc56e92203abe38502971a4191f2106684fd79ce346576bdb59246710f8f8",
+      "bt3": "3bb200661bebd565ddd2342031f5d5acd5e90fce6e9e1726d27eb3662fb2ba1e",
+      "bt4": "3bb200661bebd565ddd2342031f5d5acd5e90fce6e9e1726d27eb3662fb2ba1e",
       "shared": true
     },
     "tools/ffa_targeting.py": {
@@ -624,8 +629,8 @@
       "shared": true
     },
     "tools/fresh_team_trainer.py": {
-      "bt3": "68544c2331e90ffa31f2bd59e69db9b3dc24102e085006d01af066000cfb07cd",
-      "bt4": "580adae3f6a76cd171cafd960524d5b2dba3b3fd56bb898077a6a3a49f6c14a0",
+      "bt3": "07351f5957e22157eec879826cecf026c534012cc5b6b7d9d2fd00da5c2f911b",
+      "bt4": "2595d2ebacac32eae796f35bdc8f211d24a97868e904da6f58756ba35145c0d8",
       "shared": false
     },
     "tools/fusion_audio_restore.py": {
@@ -909,8 +914,8 @@
       "shared": true
     },
     "tools/localization.py": {
-      "bt3": "ae85f26ab4c01ad2abfe2f27c10150015293d0a9ab42233b294e4a87bccb1d48",
-      "bt4": "15769bc9c83f48760d5dc4fd18b31e63ce7e96deb7c479f4f523c2f97ab610ca",
+      "bt3": "14496c914b4b06cb6b9640267b803fcb6eb51e0c84b9fdcaed699499e6402c8a",
+      "bt4": "d7398b2a90c18c6ababf0709dd28bf374effbd08477a9b54f9ced695c935e983",
       "shared": false
     },
     "tools/lockoff_target.py": {
@@ -959,8 +964,8 @@
       "shared": false
     },
     "tools/mod_settings.py": {
-      "bt3": "5adbc2016d485b1b0b6470902983298de96e776a589c3d6795c699c05a79602c",
-      "bt4": "a36746d3b8721ee87dd84f5954d9dc677e64d0d2cf771fe69c48e5cdda385b07",
+      "bt3": "f4c9f5f00e98aaf001efdd61703d8a8b6cb3e18d580d919dae2862557b82c54c",
+      "bt4": "291e5edebc1a75c12e51c3548442e847c92b6d3592bc71017f9336e9ae0c5361",
       "shared": false
     },
     "tools/modded_training.py": {
@@ -1169,8 +1174,8 @@
       "shared": true
     },
     "tools/preset_runtime.py": {
-      "bt3": "5e323e488e64d6fa9384d9b6e32dacc94f3cc7c73e144d3f03309dceedb76044",
-      "bt4": "5e323e488e64d6fa9384d9b6e32dacc94f3cc7c73e144d3f03309dceedb76044",
+      "bt3": "362ec6be621b34bbf6f6fe5368658895ff617925316bd0390376cb80bcfef1b6",
+      "bt4": "362ec6be621b34bbf6f6fe5368658895ff617925316bd0390376cb80bcfef1b6",
       "shared": true
     },
     "tools/process_identity.py": {

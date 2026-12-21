@@ -324,14 +324,17 @@ def targets(mode, count, present, squads=None):
     return result
 
 
-def prepare_singleton(mode, humans):
+def prepare_singleton(mode, humans, settings=None):
     """Reserve inactive parity slots when a custom mode changes a 1v1 match.
 
     The ordinary Team Battle selection keeps its native controller choices.
     Explicit CPU-only and two-player choices must also prepare 1v1 so their
     controller policy is installed even if Duel was set up differently.
     """
-    return mode in ('ffa','training') or (mode == 'teams' and humans != 1)
+    # The offline reaction layer samples the same roster and engine tables.
+    # Without it, preserve the original one-player Duel path.
+    return mode in ('ffa','training') or (mode == 'teams' and
+            (humans != 1 or bool((settings or {}).get('active_ragdolls'))))
 
 
 def validate_roster(mode, count, present, humans, assignment=None, squads=None):

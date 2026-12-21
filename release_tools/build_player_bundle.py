@@ -65,8 +65,15 @@ def closure(folder,seeds):
 
 
 # Online play (TTM Online, bt3-multifighter/online): the lobby, its netplay code and match templates ship as online/.
-# Its two blank memory cards are the only members above 4 MiB (8.25 MiB each, a few KiB compressed).
+# Its two blank memory cards each occupy 8.25 MiB uncompressed.
 ONLINE_LARGE=('online/match/runtime/memcards/Mcd001.ps2','online/match/runtime/memcards/Mcd002.ps2')
+
+
+PHYSICS_FILES=('physics/windows/ImpactPhysics.dll','physics/windows/mujoco.dll',
+               'physics/linux/libImpactPhysics.so','physics/linux/libmujoco.so.3.3.7',
+               'physics/licenses/LICENSE','physics/licenses/LICENSES_THIRD_PARTY.md')
+PHYSICS_LARGE={adapter+'/'+name for adapter in ('bt3-usa','bt4-b14-rev2-eng') for name in
+               ('physics/windows/mujoco.dll','physics/linux/libmujoco.so.3.3.7')}
 
 
 def online_payload(project):
@@ -86,7 +93,7 @@ def payload_files(root=ROOT):
     files={}
     def add(path,name):
         path=Path(path)
-        if path.stat().st_size>(9<<20 if name in ONLINE_LARGE else 4<<20):raise ValueError('Excessive player payload file: '+str(path))
+        if path.stat().st_size>=(9<<20 if name in ONLINE_LARGE else 6<<20 if name in PHYSICS_LARGE else 4<<20):raise ValueError('Excessive player payload file: '+str(path))
         files[name]=path.read_bytes()
     for folder,adapter in (('bt3-multifighter','bt3-usa'),('bt4-multifighter','bt4-b14-rev2-eng')):
         project=Path(root)/folder;prefix=adapter+'/'
@@ -96,6 +103,8 @@ def payload_files(root=ROOT):
         for name in ('launch-autopilot.ps1','launcher-lifecycle.ps1','launch-settings.ps1','Mod settings.cmd','Tag Team Mod Logo.png'):
             add(project/name,prefix+name)
         for name in JSON_ASSETS:add(project/'tools'/name,prefix+'tools/'+name)
+        if 'active_ragdolls' in modules:
+            for name in PHYSICS_FILES:add(Path(root)/name,prefix+name)
         for name in SHARED_ASSETS:add(project/name,prefix+name)
         for name in ADAPTER_ASSETS.get(adapter,()):
             if not (project/'tools'/name).is_file():

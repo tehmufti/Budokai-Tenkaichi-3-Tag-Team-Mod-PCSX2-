@@ -208,7 +208,7 @@ def source_files(root,work,setup,adapter,installer):
         for path in directory.rglob('*'):
             if not path.is_file():continue
             relative=path.relative_to(directory).as_posix();name=dest+'/'+relative
-            if os.name!='nt' and prefix==ADAPTERS[adapter] and relative in installer.WINDOWS_ONLY_GAME_FILES:continue
+            if prefix==ADAPTERS[adapter] and relative in (installer.LINUX_ONLY_GAME_FILES if os.name=='nt' else installer.WINDOWS_ONLY_GAME_FILES):continue
             # Authors may have edited a shipped scenario. Never silently replace it.
             if name.startswith('game/missions/') and bounded(root,name).exists():continue
             result[name]=path.read_bytes()

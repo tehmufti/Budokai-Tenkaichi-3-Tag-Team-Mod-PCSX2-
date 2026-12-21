@@ -678,7 +678,11 @@ PCSX2_REASON_CODES={FLATPAK_REFUSED:'TTM-PCSX2-10',NOT_ELF:'TTM-PCSX2-11',NOT_X8
 
 
 # Payload files of each adapter's game/ folder that only Windows uses (build_player_bundle.payload_files).
-WINDOWS_ONLY_GAME_FILES=('launch-autopilot.ps1','launcher-lifecycle.ps1','launch-settings.ps1','Mod settings.cmd')
+WINDOWS_ONLY_GAME_FILES=('launch-autopilot.ps1','launcher-lifecycle.ps1','launch-settings.ps1','Mod settings.cmd',
+                         'physics/windows/ImpactPhysics.dll','physics/windows/mujoco.dll')
+LINUX_ONLY_GAME_FILES=('physics/linux/libImpactPhysics.so','physics/linux/libmujoco.so.3.3.7')
+PHYSICS_LARGE={item['payload']+'/'+name for item in ADAPTERS.values() for name in
+               ('physics/windows/mujoco.dll','physics/linux/libmujoco.so.3.3.7')}
 
 
 def appimage_runtime(appimage,destination):
@@ -697,9 +701,9 @@ def unpack(payload,destination):
     with zipfile.ZipFile(payload) as archive:
         manifest=json.loads(archive.read('payload-manifest.json'))
         require(len(archive.namelist())==len(manifest)+1 and set(archive.namelist())==set(manifest)|{'payload-manifest.json'},'Unexpected or duplicated payload members')
-        # The online part's two blank memory cards (8.25 MiB each, a few KiB compressed) are the only larger members.
+        # Keep exceptions to the individual size limit specific to the two blank cards and the two MuJoCo builds.
         require(sum(i.file_size for i in archive.infolist())<96<<20 and
-                all(i.file_size<(9<<20 if i.filename in ONLINE_LARGE else 4<<20) for i in archive.infolist()),
+                all(i.file_size<(9<<20 if i.filename in ONLINE_LARGE else 6<<20 if i.filename in PHYSICS_LARGE else 4<<20) for i in archive.infolist()),
                 'Excessive payload expansion size')
         pending=[];names=set()
         for name,digest in manifest.items():
@@ -944,7 +948,7 @@ def installed_files(root,game,runtime):
     On Linux all of PCSX2's data lives in runtime28/PCSX2/, which is excluded as a whole."""
     files={}
     mutable=('bios','inis','sstates','memcards','cheats','logs','portable.ini')+(() if WINDOWS else ('pcsx2',))
-    for directory in (root/'iso_compatibility',game/'tools',game/'assets',game/'analysis',runtime):
+    for directory in (root/'iso_compatibility',game/'tools',game/'assets',game/'analysis',game/'physics',runtime):
         for path in directory.rglob('*'):
             relative=path.relative_to(directory)
             if not path.is_file() or '__pycache__' in path.parts or path.suffix=='.pyc':continue
@@ -1477,7 +1481,9 @@ def install(args):
         prepare(args.iso,game,root/'compatibility-profiles',progress=print)
         stage='[4/6] Creating an isolated PCSX2 profile';update(stage,ready=False)
         runtime=game/'runtime28'
-        if WINDOWS:runtime_copy(args.pcsx2.parent,runtime)
+        if WINDOWS:
+            runtime_copy(args.pcsx2.parent,runtime)
+            for name in LINUX_ONLY_GAME_FILES:(game/name).unlink(missing_ok=True)
         else:
             appimage_runtime(work/'pcsx2-qt.AppImage',runtime)
             # The shared payload's PowerShell launchers serve Windows only (Play.sh and the other scripts replace them);

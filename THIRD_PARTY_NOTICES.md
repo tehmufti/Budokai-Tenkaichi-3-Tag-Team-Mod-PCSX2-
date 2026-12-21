@@ -36,3 +36,7 @@ in projects and commercial products is permitted; resale of the motion
 data itself, including converted data, is prohibited. See
 each runtime's assets/licenses/CMU-Motion-Capture.txt and CMU-READMEFIRST.txt.
 The mod code remains GPL-3.0-only; it does not relicense these assets.
+
+## MuJoCo 3.3.7
+
+The optional offline physics feature uses MuJoCo. See the [Apache 2.0 license](physics/licenses/LICENSE) and [third-party notices](physics/licenses/LICENSES_THIRD_PARTY.md). Player installations include both notices in the physics folder.

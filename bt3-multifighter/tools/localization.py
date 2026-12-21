@@ -240,6 +240,8 @@ ES = {
     'ASSIST FAILED - BUSY': 'APOYO FALLIDO - OCUPADO', 'ASSIST FAILED - BLOCKED': 'APOYO FALLIDO - BLOQUEADO',
     'ASSIST FAILED - HIT': 'APOYO FALLIDO - GOLPEADO',
     'Size changes ground speed': 'El tamaño cambia la velocidad',
+    'Active ragdolls (offline)': 'Física de impactos (sin conexión)',
+    'Tilt the left stick past the threshold to run. CPU fighters run. Classic keeps the original stride, Natural is relaxed and Fighter is more athletic. Speed and size affect the stride. Active ragdolls add tumbles after launches and make exhausted fighters and those at 30% health or less unsteady. They work offline even with walking off. Start a new match to apply changes. Fight Again keeps the previous settings.': 'Inclina el stick izquierdo más allá del umbral para correr. La CPU corre. El estilo clásico conserva el paso original, el natural es relajado y el de lucha es más atlético. Con la física de impactos, los luchadores ruedan al caer y pierden estabilidad al agotarse o con un 30% de salud o menos. Funciona sin conexión incluso sin caminar. Inicia otro combate para aplicar los cambios. La revancha mantiene los ajustes.',
     'CPU behavior': 'Comportamiento de la CPU',
     'Refill health and prevent knockouts': 'Recuperar salud y evitar derrotas',
     'Health refill delay after damage (seconds)': 'Retraso de la recuperación de salud (segundos)',

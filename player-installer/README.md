@@ -269,6 +269,11 @@ save state from a different mod build is not a supported upgrade path.
 
 ## Settings
 
+For tumbling landings after throws and launches, switch on **Movement → Active
+ragdolls (offline)** and start a new match. Fighters struggle to keep their
+balance when exhausted or at 30% health or less. This option starts off.
+Giants and fighters with incompatible skeletons keep their normal reactions.
+
 **Modded Modes → Mod Settings** (controller) and **Mod settings.cmd** (desktop
 editor) offer every setting in the same 20 categories: Menus, Players and controllers,
 Controls, Movement, Cinematics, Battle rules, Tag-team rush, Tag attack damage, Fusion, Fighters, Giants, HUD, Split-screen HUD,

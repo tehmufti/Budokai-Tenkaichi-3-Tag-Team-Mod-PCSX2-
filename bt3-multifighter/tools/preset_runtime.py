@@ -96,12 +96,16 @@ def run(pid, status_file):
 
 def _run(pid, status_file, lifetime):
     from controller_mailbox import Owner
+    import active_ragdolls
     input_owner=Owner(pid)
-    try:return _run_owned(pid,status_file,lifetime,input_owner)
-    finally:input_owner.close()
+    physics=active_ragdolls.Service(pid,lambda message:print(message,flush=True))
+    try:return _run_owned(pid,status_file,lifetime,input_owner,physics)
+    finally:
+        physics.close()
+        input_owner.close()
 
 
-def _run_owned(pid, status_file, lifetime, input_owner):
+def _run_owned(pid, status_file, lifetime, input_owner, physics=None):
     last_message = None
 
     def report(message, state='active'):
@@ -127,6 +131,7 @@ def _run_owned(pid, status_file, lifetime, input_owner):
                         info.get('crc', '').upper() != game_profile.pcsx2_crc()):
                     worker = body = fusion = capture = counters = None
                     input_owner.close()
+                    if physics is not None:physics.close()
                 elif info.get('status') == 'running':
                     current = checkpoint(p)
                     if current is None:
@@ -135,12 +140,14 @@ def _run_owned(pid, status_file, lifetime, input_owner):
                         # manifests into the next world, even if pointers recur.
                         worker = body = fusion = capture = counters = None
                         input_owner.close()
+                        if physics is not None:physics.close()
                     else:
                         current_capture, current_counters = current
                         rewound = counters is not None and any(
                             new < old for new, old in zip(current_counters, counters))
                         operation_started = True
                         input_owner.attach(p,current_capture,rewound=rewound)
+                        if physics is not None:physics.update(p,current_capture,rewound)
                         if worker is None or current_capture != capture or rewound:
                             worker = reloads.Worker(progress=report,cell_auxiliary=True)
                             worker.attach(p)

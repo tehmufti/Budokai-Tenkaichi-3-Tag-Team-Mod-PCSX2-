@@ -94,6 +94,8 @@ CAMERA = ('special_pause_mode', 'ultimate_cinematics', 'transformation_cinematic
 # the revive ring's look - plus the emulator's resolution and renderer.
 SERVICE_KEYS = {k: name for name, keys in SERVICES.items() for k in keys}
 FORCED = {'expanded_maps': False, 'widescreen_patch': False, 'extra_character_intros': False,
+          # The local reaction solver can request knockdowns and is not lockstep.
+          'active_ragdolls': False,
           'keep_preparation_diagnostics': False, 'capture_freeze_dumps': False,
           'record_battle_diagnostics': False, 'npc_transform_overrides': {}, 'npc_transform_chance_percent': 100,
           # Dec 1 offline features, not online room rules yet: online keeps their defaults (today's behaviour) for

@@ -942,7 +942,9 @@ class LinuxInstallFlowTests(unittest.TestCase):
                 (game/'tools/autopilot.py').write_text('# payload module\n')
                 shutil.copy2(BT3_TOOLS/'bt4_graphics_fixes.py',game/'tools')
                 (game/'tools/pcsx2_versions.json').write_text(json.dumps(dict(player_minimum=release['pcsx2_minimum'],tested=release['pcsx2_supported'])))
-                for name in (*installer.WINDOWS_ONLY_GAME_FILES,'Tag Team Mod Logo.png'):(game/name).write_bytes(b'payload')
+                for name in (*installer.WINDOWS_ONLY_GAME_FILES,*installer.LINUX_ONLY_GAME_FILES,'Tag Team Mod Logo.png'):
+                    (game/name).parent.mkdir(parents=True, exist_ok=True)
+                    (game/name).write_bytes(b'payload')
             (Path(work)/'bt3-usa/tools/pal_native_map.json').write_text(json.dumps(dict(self.TABLE,**(table or {}))))
             (Path(work)/'iso_compatibility').mkdir();(Path(work)/'iso_compatibility/scanner.py').write_text('# scanner\n')
             online=Path(work)/'online'                       # the online part (TTM Online)
@@ -1006,6 +1008,7 @@ class LinuxInstallFlowTests(unittest.TestCase):
                 self.assertEqual((ini['EmuCore']['PINESlot'],ini['Filenames']['BIOS']),(str(slot),self.bios.name))
                 # Windows-only launchers are not installed; the rest of the payload is.
                 for name in installer.WINDOWS_ONLY_GAME_FILES:self.assertFalse((game/name).exists(),name)
+                for name in installer.LINUX_ONLY_GAME_FILES:self.assertEqual((game/name).read_bytes(),b'payload',name)
                 self.assertTrue((game/'Tag Team Mod Logo.png').is_file())
                 scripts=installer.linux_scripts(adapter)
                 for name,text in scripts.items():

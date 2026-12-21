@@ -639,11 +639,16 @@ class Autopilot:
         return (self.mode_menu is None or bool(getattr(self.mode_menu,'custom_match',False)) or
                 bool(getattr(getattr(self,'tournament',None),'armed',False)))
 
+    def include_singleton(self):
+        settings=getattr(self.mode_menu,'settings',None) or self.diagnostic_settings
+        return (battle_mode_policy.prepare_singleton(self.battle_mode,self.humans,settings)
+                or story_missions.pending_for(self.battle_mode))
+
     def sync_preparation(self, obs):
         if not (obs.streaming and obs.clean):return
         with PineClient(timeout=5) as p:
             if self.preparation_enabled:
-                native_preparation.arm(p, include_single_ffa=battle_mode_policy.prepare_singleton(self.battle_mode,self.humans) or story_missions.pending_for(self.battle_mode))
+                native_preparation.arm(p, include_single_ffa=self.include_singleton())
             else:
                 native_preparation.disarm(p)
 
@@ -1362,7 +1367,7 @@ class Autopilot:
                 self.tournament_match=match
                 self.battle_mode,self.humans,self.assignment='teams',match['humans'],match['assignment']
                 self.squads=None
-        teams = obs.selected_early_teams(include_single=battle_mode_policy.prepare_singleton(self.battle_mode,self.humans) or story_missions.pending_for(self.battle_mode))
+        teams = obs.selected_early_teams(include_single=self.include_singleton())
         if teams is None or obs.battle_state not in (-1, 0, 1): return
         self.set_loading_teams(teams)
         if self.presentation is not None and hasattr(self.presentation, 'set_mode'):
@@ -1765,6 +1770,8 @@ class Autopilot:
         same capture with no rewind, because a second attach of a service that already ran is
         refused. Everything else (a rematch, a known menu return, a new capture, teardown)
         drops them."""
+        physics=getattr(self,'offline_physics',None)
+        if physics is not None and not park:physics.close()
         menu_input=getattr(self,'menu_input',None)
         if menu_input is not None and not keep_menu_input:self.release_input(menu_input,'three/four-player input');self.menu_input_failed=None
         if not keep_battle_input:
@@ -1855,6 +1862,14 @@ class Autopilot:
                     else:assigned.disable(p)
                 if self.controller_input is not None and not online:
                     self.attach_battle_input(p,capture,rewound,obs)
+                physics=getattr(self,'offline_physics',None)
+                if online:
+                    if physics is not None:physics.close()
+                elif self.owned_pid():
+                    if physics is None:
+                        import active_ragdolls
+                        self.offline_physics=physics=active_ragdolls.Service(self.owned_pid(),log)
+                    physics.update(p,capture,rewound)
                 if getattr(self,'fighter_updates_off',None)==capture and not rewound:
                     self.reload_epoch=counters
                     return   # switched off for this match after a refused attach
@@ -2695,11 +2710,11 @@ class Autopilot:
                         self.report(say(SAY_CARRIES_CHANGES), obs, 'warning')
                     self.state = 'BATTLE'; continue
                 if obs.key in self.handled: continue
-                if max(obs.rows) <= 1 and not (battle_mode_policy.prepare_singleton(self.battle_mode,self.humans) or story_missions.pending_for(self.battle_mode)):
+                if max(obs.rows) <= 1 and not self.include_singleton():
                     if self.cover_started: self.uncover()
                     self.handled.add(obs.key); self.state = 'BATTLE'
                     self.report(say(SAY_ONE_ON_ONE), obs); continue
-                if not supported_teams(obs.rows, include_single=battle_mode_policy.prepare_singleton(self.battle_mode,self.humans) or story_missions.pending_for(self.battle_mode)):
+                if not supported_teams(obs.rows, include_single=self.include_singleton()):
                     if self.cover_started: self.uncover()
                     self.handled.add(obs.key)
                     self.state = 'BATTLE'

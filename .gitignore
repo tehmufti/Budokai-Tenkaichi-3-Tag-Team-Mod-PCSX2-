@@ -100,3 +100,6 @@ bt4-multifighter/analysis/*
 !bt3-multifighter/online/match/runtime/
 !bt3-multifighter/online/match/runtime/pnach/
 !bt3-multifighter/online/match/runtime/pnach/*.pnach
+/physics/windows/
+/physics/linux/
+/bt?-multifighter/physics/

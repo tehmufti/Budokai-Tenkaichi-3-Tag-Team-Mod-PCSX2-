@@ -1,3 +1,11 @@
+## Version 15.1
+
+Added **Active Ragdolls** for offline battles. Throws and launches can send fighters bouncing and rolling across the ground. When a fighter runs out of stamina or drops to 30% health or less, they’ll stumble and have a harder time staying on their feet.
+
+It’s off by default. Turn it on in **Mod Settings → Movement → Active ragdolls (offline)** and start a new match. You can leave walking and running off. Giants keep their normal reactions.
+
+Already playing? Download the **Updater** for your system and choose your existing mod folder. Your saves and settings stay in place.
+
 ## Version 15.0
 
 Fill your tag meter, lock on to the same opponent as a teammate and press **Charge Ki + Triangle + Left**. Your teammate can join with the same input. Try **Right** instead for a second move.
