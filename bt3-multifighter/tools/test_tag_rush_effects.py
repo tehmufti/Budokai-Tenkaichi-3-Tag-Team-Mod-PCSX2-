@@ -171,10 +171,13 @@ class TagEffectsTests(unittest.TestCase):
             self.assertEqual(spawn(c),0,invalid);self.assertFalse(c.requests,invalid)
 
     def test_disc_own_clash_poses_emit_from_actual_forward_hand(self):
-        name=('SLUS_219.78.DBZBT4B14REV2ENG.iso' if 'bt4' in str(Path(__file__))
-              else 'Dragon Ball Z - Budokai Tenkaichi 3 (USA) (En,Ja).iso')
-        iso=Path(__file__).resolve().parents[2]/'games'/name
-        if not iso.is_file():self.skipTest('Local reviewed disc unavailable')
+        import os
+        from native_map import ADAPTER, SERIAL
+        key='BT4' if SERIAL=='SLUS-21978' else ADAPTER.split('-')[1].upper()
+        default={'USA':'Dragon Ball Z - Budokai Tenkaichi 3 (USA) (En,Ja).iso',
+                 'BT4':'SLUS_219.78.DBZBT4B14REV2ENG.iso'}
+        iso=Path(os.environ.get(f'TAGTEAM_{key}_ISO') or ROOT.parent/'games'/default.get(key,''))
+        if not iso.is_file():self.skipTest(f'Local {key} disc unavailable')
         from model_assets import load_character,read_animation_bank,package_entry
         from model_animations import AnimationClip,decompress_animation
         from model_viewer import pose_matrices
@@ -525,8 +528,8 @@ class TagEffectsTests(unittest.TestCase):
             c.fw(model+2404,.4)
             bone=0x3640000+role*0x100;c.w(model+3436+12*4,bone)
             c.write(bone+64,struct.pack('<4f',role*100.,-30.,50.,1.))
-        c.w(c.r[28]-22512,0x2440000);c.w(0x2440000+12,0x2440100);c.w(0x2440100+32,0x2440000)
-        c.w(c.r[28]-22516,0x2450000)
+        c.w(c.r[28]+GPO(-22512),0x2440000);c.w(0x2440000+12,0x2440100);c.w(0x2440100+32,0x2440000)
+        c.w(c.r[28]+GPO(-22516),0x2450000)
         c.w(0x2450000+4008,0x2460000);c.w(0x2450000+4016,0x2461000)
         native=elf_reader(elf_path(ROOT))[2];c.write(fx.NATIVE_IMPACT,native(fx.NATIVE_IMPACT,0x70))
         c.callbacks[A(0x11F588)]=lambda m:m.set_number(0,math.sin(m.number(12)))
@@ -539,7 +542,13 @@ class TagEffectsTests(unittest.TestCase):
     def test_native_strike_request_uses_exact_extra_model_and_encoded_bone(self):
         c=self.impact_machine();c.r[4:6]=[1,12];run(c,fx.IMPACT);self.assertEqual(c.r[2],1)
         pool,callbacks,request=c.requests[0]
-        self.assertEqual((pool,callbacks),(0x2440000,A(0x2C3F20)))
+        # The native impact helper loads its own callback table into a1.
+        # This data address differs per disc and is not a patch target.
+        hi,load,lo=struct.unpack('<3I',c.read(fx.NATIVE_IMPACT+12,12))
+        self.assertEqual((hi>>16,load>>16,lo>>16),(0x3c05,0x8f84,0x24a5))
+        self.assertEqual(load&0xffff,GPO(-22512)&0xffff)
+        table=((hi&0xffff)<<16)+((lo&0xffff)^0x8000)-0x8000
+        self.assertEqual((pool,callbacks),(0x2440000,table))
         self.assertEqual(struct.unpack_from('<3I',request),(0,0,0))
         self.assertEqual(struct.unpack_from('<4f',request,16),(100.,-30.,50.,1.))
         direction=struct.unpack_from('<4f',request,32)
@@ -579,7 +588,7 @@ class TagEffectsTests(unittest.TestCase):
     def test_strike_guards_native_pool_and_captured_actor_without_loading_resources(self):
         for kind in ('pool','free node','descriptor','actor','reload','bone','retiring','inactive','paused','index overflow','model overflow','bad role','bad bone'):
             c=self.impact_machine()
-            if kind=='pool':c.w(c.r[28]-22512,3)
+            if kind=='pool':c.w(c.r[28]+GPO(-22512),3)
             elif kind=='free node':c.w(0x2440000+12,0)
             elif kind=='descriptor':c.w(0x2450000+4008,0)
             elif kind=='actor':c.w(core.POINTERS+8,0)

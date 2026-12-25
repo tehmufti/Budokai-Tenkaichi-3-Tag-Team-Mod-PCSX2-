@@ -258,7 +258,7 @@ class SceneTests(unittest.TestCase):
     def test_beam_keeps_camera_and_controls_together_until_burst_clears(self):
         for ki in ((True,True),(True,False),(False,True),(False,False)):
             for cancelled in (0,1):
-                c=fixture(ki);start(c)
+                c=fixture(ki,hz=scene.ACTOR_HZ);start(c)
                 c.write(camera.QUERY,camera.query_code())
                 c.w(scene.STATE+scene.S['descriptor'],c.u(scene.STATE+scene.S['base'])+4*64)
                 c.w(scene.STATE+scene.S['exploded'],1)
@@ -293,7 +293,7 @@ class SceneTests(unittest.TestCase):
 
     def test_burst_wait_counts_effect_retirement_and_cancels_without_delaying_cleanup(self):
         for reason in ('retired','cancelled','changed_model','changed_manager'):
-            c=fixture();start(c)
+            c=fixture(hz=scene.ACTOR_HZ);start(c)
             c.w(scene.STATE+scene.S['descriptor'],c.u(scene.STATE+scene.S['base'])+4*64)
             c.w(scene.STATE+scene.S['exploded'],1);c.stop_remaining=1
             c.r[4]=0;run(c,scene.FINISH)
