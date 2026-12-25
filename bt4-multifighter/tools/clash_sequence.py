@@ -144,10 +144,37 @@ def input_code():
     beam.restore(a,(2,));a.move(2,0);a.jr()
     a.label('old');beam.restore(a);a.jump(OLD_INPUT);return a.finish()
 
+def show_button(a):
+    """Override only the active contestant's panel. The charge command row
+    otherwise vetoes the first prompt, and repeating the normal fade each
+    time can hide every button in a fast sequence. v0 is the mapped icon.
+    """
+    a.i(11,8,20,2);a.branch(4,8,0,'shown')
+    a.i(11,8,2,16);a.branch(4,8,0,'shown')
+    a.li(8,A(0x2FEB60));a.lw(8,8)
+    a.i(12,9,8,3);a.branch(5,9,0,'shown')
+    a.li(9,0x100000);a.r(0x2B,10,8,9);a.branch(5,10,0,'shown')
+    a.li(9,0x08000000-0x300);a.r(0x2B,10,8,9);a.branch(4,10,0,'shown')
+    a.r(0,9,0,20,2);a.r(0x2D,10,8,9)
+    a.addiu(11,0,-1)
+    a.sw(0,10,0xE0);a.sw(11,10,0xE8);a.sw(0,10,0x120);a.sw(11,10,0x1F8)
+    # State 6 is the fully visible button. Native code updates the icon's
+    # controller group right after this call. Keep its animation between taps.
+    a.i(12,11,2,3);a.sw(11,10,0x80);a.sw(0,10,0xB8)
+    a.addiu(11,11,4);a.lw(12,10,0xC0);a.sw(11,10,0xC0)
+    a.lw(13,10,0x18);a.addiu(14,0,6);a.sw(14,10,0x18)
+    a.branch(5,13,14,'restart');a.branch(4,11,12,'shown')
+    a.label('restart');a.r(0,9,0,20,3);a.r(0x2D,8,8,9)
+    a.r(0,9,0,20,4);a.r(0x2D,8,8,9);a.addiu(11,0,1)
+    a.sw(11,8,0x8C);a.sw(0,8,0x90);a.sw(11,8,0x9C)
+    a.label('shown')
+
+
 def prompt_code():
-    a=Assembler(PROMPT);beam.save(a);a.move(16,5);a.move(17,6);a.move(18,7)
+    a=Assembler(PROMPT);beam.save(a);a.move(20,4);a.move(16,5);a.move(17,6);a.move(18,7)
     a.call(A(0x1DC210));a.branch(4,2,0,'old');a.move(19,2);a.lw(8,19,0x1278);a.branch(5,8,0,'old')
     a.move(4,19);a.call(FIND);a.branch(4,2,0,'old');a.lw(5,2,8);a.addiu(5,5,27);a.move(4,19);a.call(A(0x20B418))
+    show_button(a)
     a.branch(4,16,0,'kind');a.sw(2,16);a.label('kind');a.branch(4,17,0,'pad');a.addiu(8,0,2);a.sw(8,17)
     a.label('pad');a.branch(4,18,0,'result');a.sw(0,18);a.label('result');beam.restore(a,(2,));a.addiu(2,0,1);a.jr()
     a.label('old');beam.restore(a);a.jump(OLD_PROMPT);return a.finish()

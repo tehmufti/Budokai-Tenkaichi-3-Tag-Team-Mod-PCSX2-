@@ -1,3 +1,10 @@
+## Version 15.2
+
+- The first button in a clash now appears right away, even if you were charging a move.
+- Other fighters can no longer interrupt moves like Galactic Donut and Guldo Special.
+
+Already playing? Download the **Updater** for your system and choose your existing mod folder. Your saves and settings stay in place. Everyone playing online should use Version 15.2.
+
 ## Version 15.1
 
 Added **Active Ragdolls** for offline battles. Throws and launches can send fighters bouncing and rolling across the ground. When a fighter runs out of stamina or drops to 30% health or less, they’ll stumble and have a harder time staying on their feet.

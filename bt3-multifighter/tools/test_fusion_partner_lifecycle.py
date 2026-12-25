@@ -25,7 +25,8 @@ class FusionCpu(Cpu):
 
 
 def machine(side=0,slot=1,mask=63):
-    c=FusionCpu();c.events=[]
+    from native_map import GP
+    c=FusionCpu();c.r[28]=GP;c.events=[]
     for p,b in fix.pieces():c.write(p,b)
     for p,n in ((0x203788,0x178),(0x2039B0,0x168),(0x1C0538,0x570),
                 (0x1DC0B8,0x28),(0x1E02A8,0x68),(0x1E0290,0x18),(0x2EE2D0,0x140)):

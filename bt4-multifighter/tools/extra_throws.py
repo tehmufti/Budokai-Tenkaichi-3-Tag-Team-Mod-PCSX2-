@@ -194,6 +194,25 @@ def resolve_code():
     b=a.finish();assert len(b)<=0x400;return b
 
 
+def bind_pending(a, yes, no):
+    """Both physical IDs already match. Require a matching slot and a live
+    caught action on the victim or both halves of the initial contact.
+    Do not keep a past throw alive on a later unconnected special.
+    """
+    a.lw(10,4,3740);a.lw(8,12,3740);a.branch(5,10,8,no)
+    a.addiu(8,10,-2);a.i(11,8,8,3);a.branch(4,8,0,no)
+    a.lw(8,4,3736);a.move(11,4);a.move(9,12)
+    a.branch(4,8,14,'caught');a.move(11,12);a.move(9,4)
+    a.label('caught');a.addiu(10,10,0x131)
+    for offset in ACTION_FIELDS:
+        a.lw(8,11,offset);a.branch(4,8,10,yes)
+    a.lw(8,11,4016);a.addiu(8,8,-29);a.i(11,8,8,2);a.branch(4,8,0,no)
+    flag=contact.FLAG(0x73)
+    for bank in (0x1085,0x10AD):
+        a.i(36,8,9,bank+(flag>>3));a.i(12,8,8,1<<(flag&7))
+        a.branch(5,8,0,yes)
+
+
 def paired_lookup_code():
     """Keep rush/paired-special recipients bound until both scripts finish.
 
@@ -213,6 +232,7 @@ def paired_lookup_code():
     for off in (3732,3736):
         a.lw(8,4,off);a.lw(9,12,off);a.branch(5,8,9,'no')
     for actor in (4,12):contact.paired_pending(a,actor,'yes')
+    bind_pending(a,'yes','no')
     a.jump('no');a.label('yes');a.move(2,12);a.move(3,15);a.jr()
     a.label('no');a.move(2,0);a.move(3,0);a.jr()
     b=a.finish();assert len(b)<=0x1000;return b
@@ -223,7 +243,10 @@ def contact_code():
     a=Assembler(CONTACT);save(a);a.call(LOOKUP);a.branch(4,2,0,'defender')
     a.branch(4,2,5,'allow');a.jump('blocked')
     a.label('defender');a.move(4,5);a.call(LOOKUP)
-    a.branch(4,2,0,'native');a.lw(8,29,SAVED.index(4)*8)
+    # A projectile hold has no shared camera. Protect the caster too so
+    # an outside hit cannot break the animation the captive waits for.
+    a.branch(5,2,0,'member');a.call(PAIRED_LOOKUP)
+    a.branch(4,2,0,'native');a.label('member');a.lw(8,29,SAVED.index(4)*8)
     a.branch(4,2,8,'allow')
     a.label('blocked');restore(a);a.addiu(2,0,1);a.jr()
     a.label('allow');restore(a);a.move(2,0);a.jr()

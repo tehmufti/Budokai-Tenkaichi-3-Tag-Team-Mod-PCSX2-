@@ -2,7 +2,7 @@
 # Native execution tests use only the developer's own extracted executable.
 from pathlib import Path as _TestPath
 import unittest as _TestUnit
-from native_map import elf_path as _test_elf_path
+from native_map import GPO, elf_path as _test_elf_path
 if not _test_elf_path(_TestPath(__file__).resolve().parents[1]).is_file():
     raise _TestUnit.SkipTest('An extracted game executable is required for native tag tests')
 
@@ -47,7 +47,7 @@ def fixture(ki=(True,True), hz=30, adversarial=True):
     with patch.object(scene,'ACTOR_HZ',hz):blocks=scene.pieces()
     c=SceneCpu({'segments':[dict(address=p,data_hex=b.hex()) for p,b in blocks]})
     control(c,active=0,count=4);c.w(tag.CONTROL+tag.C['ready'],1)
-    c.w(c.r[28]-22172,RENDERER);c.w(c.r[28]-22176,ORDINARY);c.w(c.r[28]-22180,AUTHORED)
+    c.w(c.r[28]+GPO(-22172),RENDERER);c.w(c.r[28]+GPO(-22176),ORDINARY);c.w(c.r[28]+GPO(-22180),AUTHORED)
     c.w(RENDERER+0xC40,ORDINARY+16)
     c.w(tag.CONTROL+tag.C['scene_table'],scene.TABLE);c.w(tag.CONTROL+tag.C['damage'],15000)
     c.calls=[];c.frames=[];c.placements=[];c.actors=[];c.models=[];c.damage=[];c.marker=[]
@@ -126,7 +126,7 @@ def fixture(ki=(True,True), hz=30, adversarial=True):
     callback(effects.UPDATE,lambda m:setattr(m,'fx_updates',m.fx_updates+1))
     callback(effects.STOP,lambda m:m.r.__setitem__(2,m.stop_remaining))
     callback(scene.A(0x1C4650),lambda m:m.r.__setitem__(2,0x80000040))
-    callback(scene.A(0x23E6A0),lambda m:m.w(m.r[28]-22176,m.r[4]))
+    callback(scene.A(0x23E6A0),lambda m:m.w(m.r[28]+GPO(-22176),m.r[4]))
     callback(scene.A(0x1E0290),lambda m:m.w(m.r[4]+2380,m.r[5]))
     def idle(m):
         actor=m.r[4];requested=m.u(actor+2380)
@@ -207,7 +207,7 @@ class SceneTests(unittest.TestCase):
                     c.w(descriptor+28,c.u(descriptor+28)|assets.CUSTOM_FINISHER)
                     c.w(scene.STATE+scene.S['descriptor'],descriptor)
                     c.w(scene.STATE+scene.S['exploded'],1)
-                    c.w(c.r[28]-22176,camera.CAMERA);c.w(RENDERER+0xC40,camera.CAMERA+16)
+                    c.w(c.r[28]+GPO(-22176),camera.CAMERA);c.w(RENDERER+0xC40,camera.CAMERA+16)
                     c.r[4]=0;run(c,scene.FINISH)
                     limit=scene.burst_settle_ticks(hz,custom=True)
                     self.assertEqual(limit,21 if hz==30 else 18)
@@ -215,11 +215,11 @@ class SceneTests(unittest.TestCase):
                     for elapsed in range(1,limit+1):
                         self.assertEqual(c.u(scene.STATE+scene.S['settle_ticks']),elapsed)
                         self.assertEqual(c.u(tag.CONTROL+tag.C['active']),1)
-                        self.assertEqual(c.u(c.r[28]-22176),camera.CAMERA)
+                        self.assertEqual(c.u(c.r[28]+GPO(-22176)),camera.CAMERA)
                         self.assertEqual((c.beams,c.explosions,c.damage),([],[],[]))
                         run(c,scene.STEP)
                     self.assertEqual(c.u(tag.CONTROL+tag.C['active']),0)
-                    self.assertEqual(c.u(c.r[28]-22176),ORDINARY)
+                    self.assertEqual(c.u(c.r[28]+GPO(-22176)),ORDINARY)
                     self.assertEqual(c.u(camera.TAIL),0)
                     self.assertEqual(len(c.damage),1)
 
@@ -262,7 +262,7 @@ class SceneTests(unittest.TestCase):
                 c.write(camera.QUERY,camera.query_code())
                 c.w(scene.STATE+scene.S['descriptor'],c.u(scene.STATE+scene.S['base'])+4*64)
                 c.w(scene.STATE+scene.S['exploded'],1)
-                c.w(c.r[28]-22176,camera.CAMERA);c.w(RENDERER+0xC40,camera.CAMERA+16)
+                c.w(c.r[28]+GPO(-22176),camera.CAMERA);c.w(RENDERER+0xC40,camera.CAMERA+16)
                 c.r[4]=cancelled;run(c,scene.FINISH)
                 expected=not cancelled and any(ki)
                 if expected:
@@ -277,14 +277,14 @@ class SceneTests(unittest.TestCase):
                         for physical in range(4):
                             c.r[4]=physical;run(c,camera.QUERY)
                             self.assertEqual(c.r[2],camera.CAMERA if physical<3 else 0)
-                        self.assertEqual(c.u(c.r[28]-22176),camera.CAMERA)
+                        self.assertEqual(c.u(c.r[28]+GPO(-22176)),camera.CAMERA)
                         run(c,scene.STEP)
                 self.assertEqual(c.u(camera.TAIL),0)
                 self.assertEqual(c.u(tag.CONTROL+tag.C['active']),0)
                 self.assertEqual(c.u(tag.CONTROL+tag.C['members']),0)
                 self.assertEqual(c.u(scene.STATE+scene.S['magic']),0)
                 self.assertEqual(len(c.placements),3)
-                self.assertEqual(c.u(c.r[28]-22176),ORDINARY)
+                self.assertEqual(c.u(c.r[28]+GPO(-22176)),ORDINARY)
                 self.assertEqual(c.u(RENDERER+0xC40),ORDINARY+16)
                 c.r[4]=0;run(c,camera.QUERY);self.assertEqual(c.r[2],0)
                 # A subsequent valid tag starts with no previous clearance wait.
@@ -306,7 +306,7 @@ class SceneTests(unittest.TestCase):
                 run(c,scene.STEP)
             elif reason=='cancelled':c.r[4]=1;run(c,scene.FINISH)
             elif reason=='changed_model':c.w(tag.core.MODELS+8,0x4000000);run(c,scene.STEP)
-            else:c.w(c.r[28]-22364,0x2000000);run(c,scene.STEP)
+            else:c.w(c.r[28]+GPO(-22364),0x2000000);run(c,scene.STEP)
             self.assertEqual(c.u(tag.CONTROL+tag.C['active']),0,reason)
             self.assertEqual(c.u(camera.TAIL),0,reason)
             self.assertEqual(len(c.damage),int(reason=='retired'))
@@ -584,7 +584,7 @@ class SceneTests(unittest.TestCase):
         c=fixture();start(c);c.w(c.actors[1]+0x9E4,0);run(c,scene.STEP)
         self.assertEqual(c.u(tag.CONTROL+16),0);self.assertEqual(c.damage,[])
         self.assertEqual(c.u(tag.CONTROL+88),1)
-        c=fixture();start(c);c.w(c.r[28]-22364,0x2000000)
+        c=fixture();start(c);c.w(c.r[28]+GPO(-22364),0x2000000)
         before=[c.read(m,0x1700) for m in c.models];run(c,scene.STEP)
         self.assertEqual(before,[c.read(m,0x1700) for m in c.models]);self.assertEqual(c.u(tag.CONTROL+16),0)
 
@@ -605,25 +605,25 @@ class SceneTests(unittest.TestCase):
         for cancel in (0,1):
             for binding in (camera.CAMERA,camera.CAMERA+16):
                 c=fixture();start(c)
-                c.w(c.r[28]-22176,camera.CAMERA);c.w(RENDERER+0xC40,binding)
+                c.w(c.r[28]+GPO(-22176),camera.CAMERA);c.w(RENDERER+0xC40,binding)
                 c.r[4]=cancel;run(c,scene.FINISH)
-                self.assertEqual(c.u(c.r[28]-22176),ORDINARY)
+                self.assertEqual(c.u(c.r[28]+GPO(-22176)),ORDINARY)
                 self.assertEqual(c.u(RENDERER+0xC40),ORDINARY+16)
-                self.assertEqual(c.u(c.r[28]-22180),AUTHORED)
+                self.assertEqual(c.u(c.r[28]+GPO(-22180)),AUTHORED)
                 self.assertEqual(c.u(tag.CONTROL+16),0)
                 self.assertEqual(c.u(tag.CONTROL+20),0)
 
     def test_camera_cleanup_preserves_other_views_and_new_worlds(self):
         for change in ('other_view','new_renderer','new_manager'):
             c=fixture();start(c)
-            c.w(c.r[28]-22176,camera.CAMERA);c.w(RENDERER+0xC40,camera.CAMERA+16)
+            c.w(c.r[28]+GPO(-22176),camera.CAMERA);c.w(RENDERER+0xC40,camera.CAMERA+16)
             if change=='other_view':
-                c.w(c.r[28]-22176,ORDINARY+0x1000);c.w(RENDERER+0xC40,ORDINARY+0x1010)
-            elif change=='new_renderer':c.w(c.r[28]-22172,RENDERER+0x10000)
-            else:c.w(c.r[28]-22364,0x2000000)
-            before=(c.u(c.r[28]-22176),c.u(RENDERER+0xC40),c.u(c.r[28]-22180))
+                c.w(c.r[28]+GPO(-22176),ORDINARY+0x1000);c.w(RENDERER+0xC40,ORDINARY+0x1010)
+            elif change=='new_renderer':c.w(c.r[28]+GPO(-22172),RENDERER+0x10000)
+            else:c.w(c.r[28]+GPO(-22364),0x2000000)
+            before=(c.u(c.r[28]+GPO(-22176)),c.u(RENDERER+0xC40),c.u(c.r[28]+GPO(-22180)))
             c.r[4]=1;run(c,scene.FINISH)
-            self.assertEqual(before,(c.u(c.r[28]-22176),c.u(RENDERER+0xC40),c.u(c.r[28]-22180)),change)
+            self.assertEqual(before,(c.u(c.r[28]+GPO(-22176)),c.u(RENDERER+0xC40),c.u(c.r[28]+GPO(-22180))),change)
             self.assertEqual(c.u(tag.CONTROL+16),0)
 
     def test_native_contact_anchor_tracks_victim_without_global_pair_scans(self):
@@ -689,15 +689,15 @@ class SceneTests(unittest.TestCase):
 
     def test_new_world_stops_private_effects_without_touching_actor_or_camera(self):
         for remaining in (0,2):
-            c=fixture();start(c);c.stop_remaining=remaining;c.w(c.r[28]-22364,0x2000000)
+            c=fixture();start(c);c.stop_remaining=remaining;c.w(c.r[28]+GPO(-22364),0x2000000)
             old=(tuple(c.read(a,0x1600) for a in c.actors),tuple(c.read(m,0x1700) for m in c.models),
-                 c.u(c.r[28]-22176),c.u(RENDERER+0xC40))
+                 c.u(c.r[28]+GPO(-22176)),c.u(RENDERER+0xC40))
             before=sum(address==effects.STOP for address,_ in c.calls);c.r[4]=1;run(c,scene.FINISH)
             self.assertEqual(sum(address==effects.STOP for address,_ in c.calls),before+1)
             self.assertEqual(c.u(scene.STATE+scene.S['cleanup_pending']),int(remaining>0))
             self.assertEqual(c.u(tag.CONTROL+tag.C['ready']),0);self.assertEqual(c.u(tag.CONTROL+16),0)
             self.assertEqual(old,(tuple(c.read(a,0x1600) for a in c.actors),tuple(c.read(m,0x1700) for m in c.models),
-                                 c.u(c.r[28]-22176),c.u(RENDERER+0xC40)))
+                                 c.u(c.r[28]+GPO(-22176)),c.u(RENDERER+0xC40)))
 
     def test_native_pause_holds_scene_then_resumes_without_restarting_phases(self):
         c=fixture();start(c);c.write(tag.TICK,tag.tick_code());c.w(tag.CONTROL+tag.C['shared'],1)

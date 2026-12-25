@@ -15,7 +15,7 @@ import tag_team_rush as tag
 import tag_rush_scene as scene
 import tag_rush_assets as assets
 import fresh_team_combat as core
-from native_map import A, elf_path
+from native_map import A, GP, GPO, elf_path
 from prototype import ROOT,elf_reader
 from test_tag_rush_scene import SceneCpu
 from test_tag_rush_safety import control,ACTOR,MODEL
@@ -50,10 +50,11 @@ def machine(prepared=True):
     hook=[(engine.BEAMGEO,engine.beam_geometry_code()),(engine.MUZZLEBONE,engine.muzzlebone_code()),
           (engine.ROLE_MDL,engine.role_mdl_code()),(engine.ROLE_ID,engine.role_id_code())]
     c=EffectsCpu({'segments':[dict(address=p,data_hex=b.hex()) for p,b in list(fx.pieces(BEAM))+hook]})
+    c.r[28]=GP
     control(c,active=1,initiator=0,victim=1,count=4,members=7)
     c.w(tag.CONTROL+tag.C['partner'],2);c.w(tag.CONTROL+tag.C['ready'],1)
-    c.w(c.r[28]+fx.NATIVE_POOL_OFFSET,POOL);c.w(POOL+12,NODE);c.w(NODE+32,POOL)
-    c.w(c.r[28]-22416,REGISTRY);c.w(REGISTRY+152,0x3FE);c.w(REGISTRY+148,8)
+    c.w(c.r[28]+GPO(fx.NATIVE_POOL_OFFSET),POOL);c.w(POOL+12,NODE);c.w(NODE+32,POOL)
+    c.w(c.r[28]+GPO(-22416),REGISTRY);c.w(REGISTRY+152,0x3FE);c.w(REGISTRY+148,8)
     c.write(REGISTRY+80,struct.pack('<4I',0x3500000,0x3501000,0x100000,0x1000))
     c.actors=[];c.models=[];c.events=[];c.requests=[];c.pool_fail=False
     for index,mid in enumerate((0,4,7,1)):
@@ -71,7 +72,11 @@ def machine(prepared=True):
         c.write(A(addr),native(A(addr),size))
     c.w(fx.CALLBACKS,fx.NATIVE_UPDATE)
     c.callbacks[A(0x2A9ACC)]=lambda m:m.write(m.r[4],bytes(m.r[6]))
-    c.callbacks[A(0x150D80)]=lambda m:m.events.append(('retire_children',m.r[4],m.r[5]))
+    # The retirement helper is reached through the disc's own jal, and
+    # is not a patch target in the regional address table.
+    call=struct.unpack('<I',native(fx.HARD_RETIRE+0x2C,4))[0]
+    assert call>>26==3
+    c.callbacks[(call&0x03FFFFFF)<<2]=lambda m:m.events.append(('retire_children',m.r[4],m.r[5]))
     def bone(m):
         model=m.u(core.MODELS+4*m.r[4]);p=m.u(model+3436+4*m.r[5])
         m.events.append(('bone',m.r[4],m.r[5]));m.write(m.r[6],m.read(p+64,16))
@@ -412,7 +417,7 @@ class TagEffectsTests(unittest.TestCase):
         c=machine();spawn(c);spawn(c,1)
         rows=(fx.ROWS,fx.ROWS+fx.STRIDE);bodies=[c.u(r+fx.R['body']) for r in rows]
         c.w(tag.CONTROL+tag.C['active'],0);c.w(tag.CONTROL+tag.C['ready'],0)
-        c.w(fx.CONTROL+fx.C['ready'],0);c.w(core.MODE+4,0);c.w(c.r[28]-22364,0)
+        c.w(fx.CONTROL+fx.C['ready'],0);c.w(core.MODE+4,0);c.w(c.r[28]+GPO(-22364),0)
         run(c,fx.STOP);self.assertEqual(c.r[2],2)
         self.assertTrue(all(c.u(p+1408)&2 for p in bodies))
         for body in bodies:c.w(body+1408,0)
@@ -426,7 +431,7 @@ class TagEffectsTests(unittest.TestCase):
             elif addr=='pointer':c.w(core.MODELS,MODEL+0x100000)
             elif addr=='reload':c.w(c.models[0]+8,0)
             elif addr=='scene':c.w(tag.CONTROL+tag.C['active'],0)
-            else:c.w(c.r[28]+fx.NATIVE_POOL_OFFSET,POOL+0x10000)
+            else:c.w(c.r[28]+GPO(fx.NATIVE_POOL_OFFSET),POOL+0x10000)
             before=c.read(p,fx.BODY_SIZE);run(c,fx.UPDATE)
             if addr=='pool':self.assertEqual(c.read(p,fx.BODY_SIZE),before)
             else:self.assertEqual(c.u(p+1408)&2,2)

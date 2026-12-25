@@ -2,7 +2,7 @@
 # Native execution tests use only the developer's own extracted executable.
 from pathlib import Path as _TestPath
 import unittest as _TestUnit
-from native_map import elf_path as _test_elf_path
+from native_map import GPO, elf_path as _test_elf_path
 if not _test_elf_path(_TestPath(__file__).resolve().parents[1]).is_file():
     raise _TestUnit.SkipTest('An extracted game executable is required for native tag tests')
 
@@ -34,10 +34,10 @@ def cpu(active=1,shared=0,members=0b100101):
     import tag_team_rush as rush
     import tag_rush_assets as assets
     c=CameraCpu({'segments':[dict(address=p,data_hex=b.hex()) for p,b in tag.pieces()]})
-    c.w(c.r[28]-22364,MANAGER);c.w(MANAGER,2)
+    c.w(c.r[28]+GPO(-22364),MANAGER);c.w(MANAGER,2)
     c.write(tag.core.MODE,struct.pack('<4I',1,6,MANAGER,6))
     c.write(tag.CONTROL,struct.pack('<7I',tag.MAGIC,MANAGER,6,1,active,members,shared))
-    c.w(c.r[28]-22172,RENDERER);c.w(c.r[28]-22176,ORDINARY);c.w(c.r[28]-22180,AUTHORED)
+    c.w(c.r[28]+GPO(-22172),RENDERER);c.w(c.r[28]+GPO(-22176),ORDINARY);c.w(c.r[28]+GPO(-22180),AUTHORED)
     c.w(RENDERER+0xC40,ORDINARY+16)
     c.write(tag.CAMERA,bytes((i%251 for i in range(832))))
     c.w(tag.follow.SUCCESSOR_CONTROL+8,0);c.w(tag.follow.SUCCESSOR_CONTROL+12,2)
@@ -132,10 +132,10 @@ class TagCameraTests(unittest.TestCase):
                               (tag.A(0x3337B8),0x2000)):
             c=cpu();camera_tail(c);run(c,tag.TAIL_TICK)
             self.assertEqual(c.u(tag.TAIL+tag.ACTIVE),tag.TAIL_TICKS-1)
-            c.w(address,value);c.w(c.r[28]-22176,AUTHORED)
+            c.w(address,value);c.w(c.r[28]+GPO(-22176),AUTHORED)
             c.w(RENDERER+0xC40,AUTHORED+16);c.r[4]=0;run(c,tag.QUERY)
             self.assertEqual(c.r[2],0);self.assertEqual(c.u(tag.TAIL),0)
-            self.assertEqual(c.u(c.r[28]-22176),AUTHORED)
+            self.assertEqual(c.u(c.r[28]+GPO(-22176)),AUTHORED)
             self.assertEqual(c.u(RENDERER+0xC40),AUTHORED+16)
             c.w(address,0);c.r[4]=0;run(c,tag.QUERY)
             self.assertEqual(c.r[2],0)  # the old view cannot resume afterward
@@ -158,7 +158,7 @@ class TagCameraTests(unittest.TestCase):
         c=SceneCpu({'segments':[dict(address=p,data_hex=b.hex()) for p,b in tag.pieces()]})
         for address in (tag.CONTROL,tag.TAIL,tag.core.MODE,MANAGER,DIRECTOR):
             c.write(address,initial.read(address,0x300 if address==MANAGER else 104))
-        c.w(c.r[28]-22364,MANAGER);c.w(tag.A(0x2FEB38),DIRECTOR);c.w(DIRECTOR,4)
+        c.w(c.r[28]+GPO(-22364),MANAGER);c.w(tag.A(0x2FEB38),DIRECTOR);c.w(DIRECTOR,4)
         c.write(rush.TICK,rush.tick_code())
         c.callbacks[rush.GATE]=lambda m:m.r.__setitem__(2,0)
         run(c,rush.TICK);self.assertEqual(c.u(tag.TAIL),0)
@@ -166,7 +166,7 @@ class TagCameraTests(unittest.TestCase):
 
     def test_bad_initial_camera_or_renderer_leaves_private_state_untouched(self):
         for global_offset,bad in ((-22176,0),(-22176,ORDINARY+1),(-22172,0),(-22172,0x7FFFF00)):
-            c=cpu(active=0);before=c.read(tag.CAMERA,832);c.w(c.r[28]+global_offset,bad)
+            c=cpu(active=0);before=c.read(tag.CAMERA,832);c.w(c.r[28]+GPO(global_offset),bad)
             run(c,tag.INIT);self.assertEqual(c.r[2],0);self.assertEqual(c.read(tag.CAMERA,832),before)
 
     def test_selective_hold_preserves_global_queries_and_releases_on_completion(self):
@@ -183,12 +183,12 @@ class TagCameraTests(unittest.TestCase):
     def test_initialization_keeps_existing_render_binding(self):
         c=cpu(active=0);c.write(ORDINARY,bytes((i%253 for i in range(832))))
         def template(m):
-            self.assertEqual((m.r[4],m.r[5]),(tag.CAMERA,0));m.w(m.r[28]-22176,tag.CAMERA)
+            self.assertEqual((m.r[4],m.r[5]),(tag.CAMERA,0));m.w(m.r[28]+GPO(-22176),tag.CAMERA)
         c.callbacks[tag.A(0x23E950)]=template;run(c,tag.INIT)
         self.assertEqual(c.r[2],1);self.assertEqual(c.u(tag.CAMERA+812),1)
-        self.assertEqual(c.u(c.r[28]-22176),ORDINARY)
+        self.assertEqual(c.u(c.r[28]+GPO(-22176)),ORDINARY)
         self.assertEqual(c.u(RENDERER+0xC40),ORDINARY+16)
-        self.assertEqual(c.u(c.r[28]-22180),AUTHORED)
+        self.assertEqual(c.u(c.r[28]+GPO(-22180)),AUTHORED)
 
     def test_only_members_follow_unless_shared(self):
         for shared in (0,1):
@@ -205,18 +205,18 @@ class TagCameraTests(unittest.TestCase):
             self.assertEqual(c.r[2],0)
 
     def test_update_restores_native_track_active_view_and_renderer_pointer(self):
-        c=cpu();before=(c.u(c.r[28]-22180),c.u(c.r[28]-22176),c.u(RENDERER+0xC40))
+        c=cpu();before=(c.u(c.r[28]+GPO(-22180)),c.u(c.r[28]+GPO(-22176)),c.u(RENDERER+0xC40))
         seen=[]
         def update(m):
             seen.append(m.r[4]);self.assertEqual(m.r[4:8],[tag.CAMERA,tag.CAMERA+64,tag.CAMERA+720,tag.CAMERA+736])
-            self.assertEqual(m.u(m.r[28]-22180),AUTHORED);m.write(tag.CAMERA,bytes(range(128)))
-            m.w(m.r[28]-22176,tag.CAMERA);m.w(RENDERER+0xC40,tag.CAMERA)
+            self.assertEqual(m.u(m.r[28]+GPO(-22180)),AUTHORED);m.write(tag.CAMERA,bytes(range(128)))
+            m.w(m.r[28]+GPO(-22176),tag.CAMERA);m.w(RENDERER+0xC40,tag.CAMERA)
         c.callbacks[tag.A(0x23E608)]=update
         c.callbacks[tag.A(0x23E598)]=lambda m:None
         c.callbacks[tag.A(0x23E6A0)]=lambda m:self.assertEqual((m.r[4],m.r[5]),(ORDINARY,1))
         run(c,tag.UPDATE)
         self.assertEqual(seen,[tag.CAMERA])
-        self.assertEqual((c.u(c.r[28]-22180),c.u(c.r[28]-22176),c.u(RENDERER+0xC40)),before)
+        self.assertEqual((c.u(c.r[28]+GPO(-22180)),c.u(c.r[28]+GPO(-22176)),c.u(RENDERER+0xC40)),before)
         c.w(tag.CONTROL+tag.ACTIVE,0);run(c,tag.UPDATE);self.assertEqual(len(seen),1)
 
     def test_single_player_private_camera_and_uninvolved_view(self):
@@ -244,7 +244,7 @@ class TagCameraTests(unittest.TestCase):
         for side in range(2):
             c=cpu();c.write(cinema.BIND,cinema.bind());c.write(cinema.CONTROL,struct.pack('<4I',cinema.MAGIC,MANAGER,6,DIRECTOR))
             c.w(cinema.team_intro.BATTLE,DIRECTOR);c.w(DIRECTOR,3)
-            c.w(c.r[28]-22176,RENDERER+(0x720 if side==0 else 0x9B0))
+            c.w(c.r[28]+GPO(-22176),RENDERER+(0x720 if side==0 else 0x9B0))
             c.callbacks[cinema.ULTIMATE_OWNER]=lambda m:m.r.__setitem__(2,0)
             c.callbacks[tag.A(0x12AB10)]=lambda m:m.r.__setitem__(2,1)
             c.callbacks[tag.A(0x12A9E8)]=lambda m:m.r.__setitem__(2,0)
@@ -265,8 +265,8 @@ class TagCameraTests(unittest.TestCase):
             expected=bytearray(c.read(tag.CAMERA,128))
             for off in (56,120):struct.pack_into('<f',expected,off,100.)
             self.assertEqual(c.read(clone,128),expected)
-            self.assertEqual(c.u(c.r[28]-22180),AUTHORED)
-            self.assertEqual(c.u(c.r[28]-22176),clone)
+            self.assertEqual(c.u(c.r[28]+GPO(-22180)),AUTHORED)
+            self.assertEqual(c.u(c.r[28]+GPO(-22176)),clone)
             self.assertEqual((c.fr(clone+568),c.fr(clone+572)),(.75,1.))
             self.assertEqual(order,['template','view'])
             self.assertEqual(c.fr(clone+728),-100.)
@@ -290,8 +290,8 @@ class TagCameraTests(unittest.TestCase):
                     for off in (56,120):self.assertEqual(c.fr(clone+off),100.)
                 self.assertEqual(c.read(tag.CAMERA,832),source)
                 self.assertEqual(struct.unpack('<4I',c.read(clone+512,16)),rect)
-                self.assertEqual(c.u(c.r[28]-22176),ORDINARY)
-                self.assertEqual(c.u(c.r[28]-22180),AUTHORED)
+                self.assertEqual(c.u(c.r[28]+GPO(-22176)),ORDINARY)
+                self.assertEqual(c.u(c.r[28]+GPO(-22180)),AUTHORED)
                 self.assertEqual(c.u(RENDERER+0xC40),ORDINARY+16)
 
     def test_split_dolly_preserves_rotated_and_rolled_camera_axes(self):
@@ -383,7 +383,7 @@ class TagCameraTests(unittest.TestCase):
                 at=quad.CAMERAS+view*1024
                 self.assertEqual(struct.unpack('<4I',c.read(at+512,16)),rect)
                 self.assertEqual(c.u(tag.follow.SUCCESSOR_CONTROL+8),before)
-                self.assertEqual(c.u(c.r[28]-22180),AUTHORED)
+                self.assertEqual(c.u(c.r[28]+GPO(-22180)),AUTHORED)
                 if view in (0,2):
                     expected=bytearray(c.read(tag.CAMERA,128))
                     if humans==2:

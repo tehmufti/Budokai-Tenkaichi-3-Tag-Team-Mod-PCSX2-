@@ -304,8 +304,8 @@
       "shared": false
     },
     "tools/clash_sequence.py": {
-      "bt3": "840030e54266bf7ddc704f5d9fe7fcabe6730dbf605e739bfd892b6b72bbf4ed",
-      "bt4": "840030e54266bf7ddc704f5d9fe7fcabe6730dbf605e739bfd892b6b72bbf4ed",
+      "bt3": "1fd9f308db3454bb4272a9ad9dd4382c2854343898e3763a679b57be637f9d06",
+      "bt4": "1fd9f308db3454bb4272a9ad9dd4382c2854343898e3763a679b57be637f9d06",
       "shared": true
     },
     "tools/contact_matrix.py": {
@@ -549,8 +549,8 @@
       "shared": true
     },
     "tools/extra_throws.py": {
-      "bt3": "d9dd62da45cc163eb5a2bd8fe99131efff8882d01a9e0e1b9b71e97463735158",
-      "bt4": "d9dd62da45cc163eb5a2bd8fe99131efff8882d01a9e0e1b9b71e97463735158",
+      "bt3": "5577408975f9526f17ca678d51a7b869c4476bec2a77bc93be42b1b577a2c07e",
+      "bt4": "5577408975f9526f17ca678d51a7b869c4476bec2a77bc93be42b1b577a2c07e",
       "shared": true
     },
     "tools/extra_transform_guard.py": {

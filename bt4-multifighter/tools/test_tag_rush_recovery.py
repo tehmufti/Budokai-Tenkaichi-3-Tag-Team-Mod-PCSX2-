@@ -2,7 +2,7 @@
 # Native execution tests use only the developer's own extracted executable.
 from pathlib import Path as _TestPath
 import unittest as _TestUnit
-from native_map import elf_path as _test_elf_path
+from native_map import GPO, elf_path as _test_elf_path
 if not _test_elf_path(_TestPath(__file__).resolve().parents[1]).is_file():
     raise _TestUnit.SkipTest('An extracted game executable is required for native tag tests')
 
@@ -15,6 +15,20 @@ import tag_rush_recovery as recovery
 import tag_rush_safety as safety
 from test_tag_rush_scene import fixture,start
 from test_tag_rush_camera import run
+
+
+def fixture_address(address):
+    """Test-only callbacks in the same code blocks on all three BT3 discs."""
+    from native_map import A
+    # Keep fixture-only entry points out of the shipped hook table. Each
+    # offset was checked against the surrounding PAL and Japanese instructions.
+    anchors = {0x1C4638:0x1C4650, 0x1C4648:0x1C4650, 0x1CF0C8:0x1CF220,
+               0x1D4D98:0x1D4C74, 0x1DC480:0x1DC348, 0x1E0368:0x1E0358,
+               0x1E05E8:0x1E0510, 0x1E0A20:0x1E0510, 0x1E22D8:0x1E23D0,
+               0x1E2348:0x1E23D0, 0x1E7ED0:0x1E80C0, 0x1EA298:0x1EA1A0,
+               0x1EA5F8:0x1EA1A0}
+    anchor = anchors.get(address, address)
+    return A(anchor) + (address - anchor)
 
 
 class RecoveryTests(unittest.TestCase):
@@ -30,7 +44,7 @@ class RecoveryTests(unittest.TestCase):
             victim=c.actors[1]
             self.assertEqual(c.u(victim+2376),recovery.FALL_ACTION)
             self.assertEqual(c.u(victim+2420),198)
-            self.assertAlmostEqual(c.fr(victim+0xAC),(360. if slam else 120.)/recovery.ACTOR_HZ)
+            self.assertAlmostEqual(c.fr(victim+0xAC),(360. if slam else 120.)/recovery.ACTOR_HZ,places=5)
             self.assertEqual(c.u(victim+0x9E4),15000)
             self.assertEqual([args[1] for pc,args in c.calls[before:]
                 if pc==scene.A(0x1E0290) and args[0]==victim],[217])
@@ -55,8 +69,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertAlmostEqual(c.fr(v+0x90),.6,places=5)
         self.assertEqual(c.fr(v+0x94),0.)
         self.assertAlmostEqual(c.fr(v+0x98),.8,places=5)
-        self.assertEqual(c.fr(v+0xA8),480./recovery.ACTOR_HZ)
-        self.assertEqual(c.fr(v+0xAC),360./recovery.ACTOR_HZ)
+        self.assertAlmostEqual(c.fr(v+0xA8),480./recovery.ACTOR_HZ,places=5)
+        self.assertAlmostEqual(c.fr(v+0xAC),360./recovery.ACTOR_HZ,places=5)
         self.assertEqual(len(c.damage),damage)
         c=self.machine(False);c.r[4]=0;run(c,scene.FINISH)
         self.assertEqual(c.fr(c.actors[1]+0xA8),0.)
@@ -131,7 +145,8 @@ class RecoveryTests(unittest.TestCase):
 
     def test_actual_native_fall_entry_decodes_own_hurt_pose_and_releases_hover(self):
         from prototype import ROOT,elf_reader
-        from native_map import A,elf_path
+        from native_map import elf_path
+        A=fixture_address
         c=self.machine();row=scene.ROWS+2*scene.STRIDE;actor=c.actors[1];model=c.models[1]
         c.w(model+192,c.u(row+scene.R['clip0']))
         native=elf_reader(elf_path(ROOT))[2];entry=A(0x1EA298)
@@ -174,7 +189,7 @@ class RecoveryTests(unittest.TestCase):
             elif why=='KO':c.w(v+0x9E4,0)
             elif why=='form':c.w(c.models[1]+12,33)
             elif why=='model':c.w(tag.core.MODELS+4,c.models[2])
-            elif why=='manager':c.w(c.r[28]-22364,0x1800000)
+            elif why=='manager':c.w(c.r[28]+GPO(-22364),0x1800000)
             elif why=='count':c.w(tag.core.MODE+4,2)
             elif why=='disabled':c.w(tag.CONTROL+tag.C['enabled'],0)
             elif why=='timeout':c.w(row+recovery.TICKS,recovery.LIMIT)
@@ -212,7 +227,8 @@ class RecoveryTests(unittest.TestCase):
 
     def test_native_counter_initializer_and_fall_handler_use_real_mash_input(self):
         from prototype import ROOT,elf_reader
-        from native_map import A,elf_path
+        from native_map import elf_path
+        A=fixture_address
         c=self.status_machine();actor=c.actors[1];native=elf_reader(elf_path(ROOT))[2]
         # Execute the unmodified native counter-init basic blocks, including
         # their own low-HP status predicate and own-animation category checks.

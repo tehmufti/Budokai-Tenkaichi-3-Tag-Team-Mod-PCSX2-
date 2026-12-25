@@ -4,7 +4,7 @@ import unittest
 import camera_continuity as stage
 import cinematic_policy as cinema
 import quad_viewports as quad
-from native_map import A, GP
+from native_map import GPO, A, GP
 from test_terrain_crossing_guard import ScalarMips
 
 MANAGER, VIEWS, BATTLE = 0x1870400, 0x1840000, 0x1860000
@@ -22,7 +22,7 @@ def machine():
     c.write(stage.camera.CONTROL,struct.pack('<2I',1,MANAGER))
     c.write(cinema.CONTROL,struct.pack('<6I',cinema.MAGIC,MANAGER,6,BATTLE,0,0))
     c.w(cinema.team_intro.BATTLE,BATTLE);c.w(BATTLE,3)
-    c.w(GP-22172,VIEWS);c.w(GP-22180,CINE);c.w(GP-22176,VIEWS+0x720)
+    c.w(GP+GPO(-22172),VIEWS);c.w(GP+GPO(-22180),CINE);c.w(GP+GPO(-22176),VIEWS+0x720)
     c.w(stage.STAGE,STAGE);c.w(stage.DIRECTOR,DIRECTOR)
     c.w(stage.STAGE_ANIMATION,ANIMATION);c.w(stage.STAGE_ENDED,0);c.w(stage.SCENE_FLAGS,0x2000)
     for off,value in ((24,ANIMATION),(28,0xffffffff),(32,0xffffffff)):c.w(STAGE+off,value)
@@ -36,7 +36,7 @@ def machine():
         m.advances+=1;m.r[2]=1;m.r[3]=0xabcde0001234
     def select(m):
         body=VIEWS+(0x720 if m.r[4]==0 else 0x9b0)
-        m.w(GP-22176,body);m.calls.append(('select',m.r[4]))
+        m.w(GP+GPO(-22176),body);m.calls.append(('select',m.r[4]))
     c.callbacks[cinema.camera.CODE]=original
     for address,value in ((0x12AB10,1),(0x12A9E8,0),(0x23EE08,0),(0x23DBC0,1)):
         c.callbacks[A(address)]=lambda m,value=value:m.r.__setitem__(2,value)

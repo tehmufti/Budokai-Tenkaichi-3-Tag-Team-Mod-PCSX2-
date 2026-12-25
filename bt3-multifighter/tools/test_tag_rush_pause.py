@@ -26,12 +26,20 @@ def machine():
                           ('character',c.u(model+12)),('skeleton',0)):
             c.w(row+scene.R[key],value)
     native=elf_reader(elf_path(ROOT))[2]
-    for p,size in ((0x12CE88,0x48),(0x205E00,0x38),(0x1DC2C0,0x10)):
-        c.write(A(p),native(A(p),size))
+    # Follow the regional executable's calls to internal pause helpers.
+    # Only the public entry is a patch address.
+    def target(p):
+        jal=struct.unpack('<I',native(p,4))[0]
+        assert jal>>26 in (2,3)  # j (tail call) or jal
+        return (jal & 0x03FFFFFF)<<2
+    entry=A(0x12CE88)
+    lookup=target(entry+0x10)
+    for p,size in ((entry,0x48),(lookup,0x38),(target(lookup+0x20),0x10)):
+        c.write(p,native(p,size))
     def actor(m):
         m.r[2]=next((a for a in c.actors if c.u(a+12)==m.r[4]),0)
-    c.callbacks[A(0x1DC1A0)]=actor
-    c.callbacks[A(0x126EC8)]=lambda m:m.r.__setitem__(2,A(0x3337B8)-6640)
+    c.callbacks[target(lookup+8)]=actor
+    c.callbacks[target(entry+0x18)]=lambda m:m.r.__setitem__(2,A(0x3337B8)-6640)
     return c
 
 

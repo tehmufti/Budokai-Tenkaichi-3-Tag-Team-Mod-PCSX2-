@@ -2,7 +2,7 @@
 # Native execution tests use only the developer's own extracted executable.
 from pathlib import Path as _TestPath
 import unittest as _TestUnit
-from native_map import elf_path as _test_elf_path
+from native_map import GPO, elf_path as _test_elf_path
 if not _test_elf_path(_TestPath(__file__).resolve().parents[1]).is_file():
     raise _TestUnit.SkipTest('An extracted game executable is required for native tag tests')
 
@@ -28,7 +28,7 @@ JUMP=lambda p:struct.pack('<2I',0x08000000|(p>>2),0)
 
 def control(c,*,active=1,initiator=0,victim=1,count=6,members=7):
     manager=getattr(c,'manager',MANAGER)
-    c.w(c.r[28]-22364,manager);c.w(manager,2)
+    c.w(c.r[28]+GPO(-22364),manager);c.w(manager,2)
     c.write(cam.core.MODE,struct.pack('<4I',1,count,manager,count))
     c.write(cam.CONTROL,struct.pack('<10I',cam.MAGIC,manager,count,1,active,members,0,initiator,2,victim))
 
